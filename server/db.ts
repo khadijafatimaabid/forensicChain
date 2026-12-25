@@ -69,6 +69,29 @@ export interface EvidenceDoc {
   tamperedCount: number;
 }
 
+export type AccessRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface AccessRequestDoc {
+  _id?: ObjectId;
+  evidenceId: string;
+  caseId: string;
+  caseNumber: string;
+  fileName: string;
+  requestedByUsername: string;
+  requestedByName: string;
+  requestedByRole: UserRole;
+  reason: string;
+  status: AccessRequestStatus;
+  requestedAt: string;
+  reviewedByUsername: string | null;
+  reviewedByName: string | null;
+  reviewedByRole: UserRole | null;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  /** ISO expiry timestamp set to reviewedAt + 15 minutes when APPROVED. */
+  expiresAt: string | null;
+}
+
 export type AuditAction =
   | 'LOGIN_SUCCESS'
   | 'LOGIN_FAILED'
@@ -76,7 +99,12 @@ export type AuditAction =
   | 'CASE_CREATED'
   | 'EVIDENCE_UPLOADED'
   | 'INTEGRITY_VERIFIED'
-  | 'TAMPER_SIMULATED';
+  | 'TAMPER_SIMULATED'
+  | 'ACCESS_REQUESTED'
+  | 'ACCESS_APPROVED'
+  | 'ACCESS_REJECTED'
+  | 'EVIDENCE_ACCESSED'
+  | 'ACCESS_DENIED';
 
 export interface AuditLogDoc {
   _id?: ObjectId;
@@ -152,6 +180,7 @@ async function initializeSchemaAndSeed(db: Db): Promise<void> {
   const cases = db.collection<CaseDoc>('cases');
   const evidence = db.collection<EvidenceDoc>('evidence');
   const auditLogs = db.collection<AuditLogDoc>('audit_logs');
+  const accessRequests = db.collection<AccessRequestDoc>('access_requests');
 
   await Promise.all([
     users.createIndex({ username: 1 }, { unique: true }),
@@ -161,6 +190,8 @@ async function initializeSchemaAndSeed(db: Db): Promise<void> {
     cases.createIndex({ createdAt: -1 }),
     evidence.createIndex({ caseId: 1, uploadedAt: -1 }),
     auditLogs.createIndex({ seq: 1 }, { unique: true }),
+    accessRequests.createIndex({ evidenceId: 1, requestedByUsername: 1, status: 1 }),
+    accessRequests.createIndex({ requestedAt: -1 }),
   ]);
 
   const existingCount = await users.countDocuments();
@@ -222,5 +253,6 @@ export async function collections() {
     cases: db.collection<CaseDoc>('cases') as Collection<CaseDoc>,
     evidence: db.collection<EvidenceDoc>('evidence') as Collection<EvidenceDoc>,
     auditLogs: db.collection<AuditLogDoc>('audit_logs') as Collection<AuditLogDoc>,
+    accessRequests: db.collection<AccessRequestDoc>('access_requests') as Collection<AccessRequestDoc>,
   };
 }

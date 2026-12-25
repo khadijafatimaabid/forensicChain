@@ -1,19 +1,26 @@
 /**
- * ForensicChain - Root Application Shell (Phase 1)
+ * ForensicChain - Root Application Shell
  * Manages in-memory session state, responsive sidebar/drawer navigation,
- * and views for Sign-in, Cases, Case Detail, and Audit Log.
+ * and views for Sign-in, Cases, Case Detail, Access Requests, and Audit Log.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Shield, FolderOpen, ScrollText, LogOut, Menu, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Shield, FolderOpen, ScrollText, LogOut, Menu, X, UserCheck } from 'lucide-react';
 import { apiRequest, setAuthToken } from './api';
+import { AccessRequestsView } from './components/AccessRequestsView';
 import { AuditLogView } from './components/AuditLogView';
 import { CaseDetailView } from './components/CaseDetailView';
 import { CasesView } from './components/CasesView';
 import { LoginView } from './components/LoginView';
-import type { AuditLogEntry, AuthUser, CaseItem, HealthStatus } from './types';
+import type {
+  AccessRequestItem,
+  AuditLogEntry,
+  AuthUser,
+  CaseItem,
+  HealthStatus,
+} from './types';
 
-type ActiveView = 'cases' | 'case-detail' | 'audit';
+type ActiveView = 'cases' | 'case-detail' | 'requests' | 'audit';
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -26,6 +33,11 @@ export default function App() {
   const [cases, setCases] = useState<CaseItem[]>([]);
   const [casesLoading, setCasesLoading] = useState(false);
   const [casesError, setCasesError] = useState<string | null>(null);
+
+  // Access requests state (Phase 3)
+  const [accessRequests, setAccessRequests] = useState<AccessRequestItem[]>([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [requestsError, setRequestsError] = useState<string | null>(null);
 
   // Audit log state
   const [auditEntries, setAuditEntries] = useState<AuditLogEntry[]>([]);
@@ -53,6 +65,19 @@ export default function App() {
     }
   }, []);
 
+  const loadAccessRequests = useCallback(async () => {
+    setRequestsLoading(true);
+    setRequestsError(null);
+    try {
+      const data = await apiRequest<{ requests: AccessRequestItem[] }>('/api/access-requests');
+      setAccessRequests(data.requests);
+    } catch (err) {
+      setRequestsError(err instanceof Error ? err.message : 'Unable to load access requests.');
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, []);
+
   const loadAuditLogs = useCallback(async () => {
     setAuditLoading(true);
     setAuditError(null);
@@ -69,9 +94,17 @@ export default function App() {
   useEffect(() => {
     if (user) {
       loadCases();
+      loadAccessRequests();
       loadAuditLogs();
     }
-  }, [user, loadCases, loadAuditLogs]);
+  }, [user, loadCases, loadAccessRequests, loadAuditLogs]);
+
+  const pendingPeerCount = useMemo(() => {
+    if (!user) return 0;
+    return accessRequests.filter(
+      (r) => r.effectiveStatus === 'PENDING' && r.requestedByUsername !== user.username
+    ).length;
+  }, [accessRequests, user]);
 
   function handleLoginSuccess(token: string, loggedInUser: AuthUser) {
     setAuthToken(token);
@@ -89,6 +122,7 @@ export default function App() {
       setAuthToken(null);
       setUser(null);
       setCases([]);
+      setAccessRequests([]);
       setAuditEntries([]);
       setSelectedCaseId(null);
       setMobileMenuOpen(false);
@@ -99,6 +133,13 @@ export default function App() {
     setActiveView('cases');
     setSelectedCaseId(null);
     setMobileMenuOpen(false);
+  }
+
+  function navigateToRequests() {
+    setActiveView('requests');
+    setSelectedCaseId(null);
+    setMobileMenuOpen(false);
+    loadAccessRequests();
   }
 
   function navigateToAudit() {
@@ -152,6 +193,29 @@ export default function App() {
         </button>
 
         <button
+          onClick={navigateToRequests}
+          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+            activeView === 'requests'
+              ? 'bg-[#2563EB] text-white'
+              : 'text-[#9FB0D0] hover:bg-[#162449] hover:text-[#E6EDF7]'
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <UserCheck className="w-4 h-4 shrink-0" />
+            <span>Access Requests</span>
+          </span>
+          {pendingPeerCount > 0 && (
+            <span
+              className={`font-mono text-xs tabular-nums ${
+                activeView === 'requests' ? 'text-white' : 'text-amber-400'
+              }`}
+            >
+              {pendingPeerCount}
+            </span>
+          )}
+        </button>
+
+        <button
           onClick={navigateToAudit}
           className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
             activeView === 'audit'
@@ -184,6 +248,13 @@ export default function App() {
       </div>
     </div>
   );
+
+  const sectionLabel =
+    activeView === 'audit'
+      ? 'Audit Log'
+      : activeView === 'requests'
+        ? 'Access Requests'
+        : 'Cases';
 
   return (
     <div className="min-h-screen bg-[#0A1128] flex">
@@ -225,10 +296,16 @@ export default function App() {
               </span>
               <span aria-hidden="true" className="text-[#1F2F5C] lg:hidden">/</span>
               <button
-                onClick={activeView === 'audit' ? navigateToAudit : navigateToCases}
+                onClick={
+                  activeView === 'audit'
+                    ? navigateToAudit
+                    : activeView === 'requests'
+                      ? navigateToRequests
+                      : navigateToCases
+                }
                 className="text-[#9FB0D0] hover:text-[#E6EDF7] font-medium whitespace-nowrap"
               >
-                {activeView === 'audit' ? 'Audit Log' : 'Cases'}
+                {sectionLabel}
               </button>
               {activeView === 'case-detail' && selectedCase && (
                 <>
@@ -271,6 +348,22 @@ export default function App() {
               onBack={navigateToCases}
               onDataChanged={() => {
                 loadCases();
+                loadAccessRequests();
+                loadAuditLogs();
+              }}
+            />
+          )}
+
+          {activeView === 'requests' && (
+            <AccessRequestsView
+              requests={accessRequests}
+              loading={requestsLoading}
+              error={requestsError}
+              user={user}
+              onRefresh={loadAccessRequests}
+              onOpenCase={openCase}
+              onRequestUpdated={() => {
+                loadAccessRequests();
                 loadAuditLogs();
               }}
             />

@@ -1,9 +1,10 @@
 /**
- * Case detail view with 500 KB evidence upload, SHA-256 display,
- * Verify Integrity check (MATCH / TAMPERED), download, and admin-only Simulate Tampering demo control.
+ * Case detail view with 500 KB evidence upload, AES-256-GCM encryption indicator,
+ * SHA-256 display, Verify Integrity check, admin-only Simulate Tampering,
+ * and Phase 3 two-officer access approval gating for Open & Download.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Upload,
@@ -15,6 +16,10 @@ import {
   AlertTriangle,
   AlertCircle,
   FileText,
+  Lock,
+  Eye,
+  Clock,
+  X,
 } from 'lucide-react';
 import { apiRequest, ApiError, downloadEvidenceFile } from '../api';
 import { formatBytes, formatTimestamp } from '../format';
@@ -22,6 +27,7 @@ import type {
   AuthUser,
   CaseItem,
   EvidenceItem,
+  EvidencePreviewResponse,
   VerifyIntegrityResult,
 } from '../types';
 
@@ -34,6 +40,13 @@ interface CaseDetailViewProps {
   onDataChanged: () => void;
 }
 
+function formatCountdown(totalSeconds: number): string {
+  const s = Math.max(0, totalSeconds);
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export function CaseDetailView({
   caseId,
   user,
@@ -44,6 +57,7 @@ export function CaseDetailView({
   const [evidence, setEvidence] = useState<EvidenceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Upload state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -60,6 +74,42 @@ export function CaseDetailView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // Phase 3 two-officer access request & safe preview modal state
+  const [requestAccessItem, setRequestAccessItem] = useState<EvidenceItem | null>(null);
+  const [requestReason, setRequestReason] = useState('');
+  const [requestSubmitting, setRequestSubmitting] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [previewData, setPreviewData] = useState<EvidencePreviewResponse | null>(null);
+
+  const hasActiveApproval = useMemo(
+    () =>
+      evidence.some(
+        (ev) =>
+          ev.myAccess?.status === 'APPROVED' &&
+          ev.myAccess.expiresAt &&
+          new Date(ev.myAccess.expiresAt).getTime() > nowMs
+      ),
+    [evidence, nowMs]
+  );
+
+  useEffect(() => {
+    if (!hasActiveApproval) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [hasActiveApproval]);
+
+  function getLiveAccess(item: EvidenceItem) {
+    const acc = item.myAccess;
+    if (!acc) return { status: 'NONE' as const, remainingSeconds: 0 };
+    if (acc.status === 'APPROVED' && acc.expiresAt) {
+      const rem = Math.ceil((new Date(acc.expiresAt).getTime() - nowMs) / 1000);
+      if (rem <= 0) return { status: 'EXPIRED' as const, remainingSeconds: 0 };
+      return { status: 'APPROVED' as const, remainingSeconds: rem };
+    }
+    return { status: acc.status, remainingSeconds: 0 };
+  }
+
   async function loadCase() {
     setLoading(true);
     setError(null);
@@ -69,6 +119,7 @@ export function CaseDetailView({
       );
       setCaseItem(data.caseItem);
       setEvidence(data.evidence);
+      setNowMs(Date.now());
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load case details.');
     } finally {
@@ -81,6 +132,7 @@ export function CaseDetailView({
     setUploadMessage(null);
     setUploadError(null);
     setActionError(null);
+    setPreviewData(null);
     loadCase();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caseId]);
@@ -128,7 +180,18 @@ export function CaseDetailView({
           body: formData,
         }
       );
-      setEvidence((prev) => [res.evidenceItem, ...prev]);
+      const createdWithAccess: EvidenceItem = {
+        ...res.evidenceItem,
+        myAccess: {
+          requestId: null,
+          status: 'NONE',
+          expiresAt: null,
+          remainingSeconds: 0,
+          reviewNote: null,
+          reviewedByName: null,
+        },
+      };
+      setEvidence((prev) => [createdWithAccess, ...prev]);
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       setUploadMessage(
@@ -139,6 +202,67 @@ export function CaseDetailView({
       setUploadError(err instanceof ApiError ? err.message : 'File upload failed.');
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleSubmitAccessRequest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!requestAccessItem) return;
+    setRequestSubmitting(true);
+    setRequestError(null);
+    try {
+      const res = await apiRequest<{
+        request: { id: string; effectiveStatus: 'PENDING' };
+      }>(`/api/evidence/${encodeURIComponent(requestAccessItem.id)}/access-requests`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: requestReason.trim() }),
+      });
+      setEvidence((prev) =>
+        prev.map((ev) =>
+          ev.id === requestAccessItem.id
+            ? {
+                ...ev,
+                myAccess: {
+                  requestId: res.request.id,
+                  status: 'PENDING',
+                  expiresAt: null,
+                  remainingSeconds: 0,
+                  reviewNote: null,
+                  reviewedByName: null,
+                },
+              }
+            : ev
+        )
+      );
+      setUploadMessage(
+        `Access request submitted for "${requestAccessItem.fileName}". Another officer must approve it.`
+      );
+      setRequestAccessItem(null);
+      setRequestReason('');
+      onDataChanged();
+    } catch (err) {
+      setRequestError(err instanceof ApiError ? err.message : 'Failed to submit access request.');
+    } finally {
+      setRequestSubmitting(false);
+    }
+  }
+
+  async function handleOpenPreview(item: EvidenceItem) {
+    setOpeningId(item.id);
+    setActionError(null);
+    try {
+      const res = await apiRequest<EvidencePreviewResponse>(
+        `/api/evidence/${encodeURIComponent(item.id)}/preview`
+      );
+      setPreviewData(res);
+      onDataChanged();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Unable to open evidence.');
+      if (err instanceof ApiError && err.status === 403) {
+        loadCase();
+      }
+    } finally {
+      setOpeningId(null);
     }
   }
 
@@ -185,7 +309,6 @@ export function CaseDetailView({
           ev.id === item.id ? { ...ev, tamperedCount: res.tamperedCount } : ev
         )
       );
-      // Clear cached match readout so the user clicks Verify Integrity to confirm detection.
       setVerifyResults((prev) => {
         const next = { ...prev };
         delete next[item.id];
@@ -208,8 +331,12 @@ export function CaseDetailView({
     setActionError(null);
     try {
       await downloadEvidenceFile(item.id, item.fileName);
+      onDataChanged();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : 'Download failed.');
+      if (err instanceof ApiError && err.status === 403) {
+        loadCase();
+      }
     }
   }
 
@@ -367,13 +494,16 @@ export function CaseDetailView({
 
       {/* Evidence List */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <h2 className="text-base font-semibold text-[#E6EDF7]">
             Stored Evidence{' '}
             <span className="font-mono text-sm font-normal text-[#9FB0D0] tabular-nums ml-1">
               ({evidence.length})
             </span>
           </h2>
+          <p className="text-xs text-[#9FB0D0]">
+            Opening or downloading requires peer approval (expires after 15 minutes).
+          </p>
         </div>
 
         {evidence.length === 0 ? (
@@ -390,6 +520,7 @@ export function CaseDetailView({
               const latestResult = verifyResults[item.id];
               const displayStatus = latestResult?.status ?? item.lastVerifyStatus;
               const isVerifying = verifyingId === item.id;
+              const liveAccess = getLiveAccess(item);
 
               return (
                 <article key={item.id} className="p-5 sm:p-6 space-y-4">
@@ -428,6 +559,40 @@ export function CaseDetailView({
                           {item.isEncrypted ? 'AES-256-GCM encrypted' : 'Unencrypted (legacy)'}
                         </span>
                       </div>
+
+                      {/* Access approval state text */}
+                      <div className="text-xs pt-0.5">
+                        {liveAccess.status === 'APPROVED' && (
+                          <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+                            <Clock className="w-3.5 h-3.5" />
+                            Access approved
+                            {item.myAccess?.reviewedByName
+                              ? ` by ${item.myAccess.reviewedByName}`
+                              : ''}{' '}
+                            · expires in{' '}
+                            <span className="font-mono tabular-nums">
+                              {formatCountdown(liveAccess.remainingSeconds)}
+                            </span>
+                          </span>
+                        )}
+                        {liveAccess.status === 'PENDING' && (
+                          <span className="inline-flex items-center gap-1.5 text-amber-400 font-medium">
+                            <Clock className="w-3.5 h-3.5" />
+                            Access request pending review by another officer
+                          </span>
+                        )}
+                        {liveAccess.status === 'REJECTED' && (
+                          <span className="text-red-400">
+                            Last request rejected
+                            {item.myAccess?.reviewNote ? `: "${item.myAccess.reviewNote}"` : ''}
+                          </span>
+                        )}
+                        {liveAccess.status === 'EXPIRED' && (
+                          <span className="text-[#9FB0D0]">
+                            Previous 15-minute access approval expired — request again to open or download
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {/* Item Actions */}
@@ -441,13 +606,43 @@ export function CaseDetailView({
                         <span>{isVerifying ? 'Checking...' : 'Verify integrity'}</span>
                       </button>
 
-                      <button
-                        onClick={() => handleDownload(item)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Download</span>
-                      </button>
+                      {liveAccess.status === 'APPROVED' ? (
+                        <>
+                          <button
+                            onClick={() => handleOpenPreview(item)}
+                            disabled={openingId === item.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-emerald-300 border border-emerald-500/40 text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{openingId === item.id ? 'Opening...' : 'Open'}</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleDownload(item)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download</span>
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setRequestError(null);
+                            setRequestReason('');
+                            setRequestAccessItem(item);
+                          }}
+                          disabled={liveAccess.status === 'PENDING'}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] disabled:opacity-60 disabled:cursor-not-allowed text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-amber-400" />
+                          <span>
+                            {liveAccess.status === 'PENDING'
+                              ? 'Awaiting approval'
+                              : 'Request access'}
+                          </span>
+                        </button>
+                      )}
 
                       {user.role === 'admin' && (
                         <button
@@ -558,6 +753,132 @@ export function CaseDetailView({
           </div>
         )}
       </section>
+
+      {/* Request Access Modal */}
+      {requestAccessItem && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0A1128]/75 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="request-access-title"
+        >
+          <form
+            onSubmit={handleSubmitAccessRequest}
+            className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg w-full max-w-md p-6 space-y-4"
+          >
+            <div>
+              <h3 id="request-access-title" className="text-base font-semibold text-[#E6EDF7]">
+                Request Evidence Access
+              </h3>
+              <p className="text-xs text-[#9FB0D0] mt-1.5 leading-relaxed">
+                A different officer must approve access to{' '}
+                <span className="font-semibold text-[#E6EDF7]">{requestAccessItem.fileName}</span>.
+                Once approved, you can open or download it for 15 minutes.
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="accessReason"
+                className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+              >
+                Reason for access
+              </label>
+              <textarea
+                id="accessReason"
+                rows={3}
+                required
+                minLength={5}
+                maxLength={500}
+                value={requestReason}
+                onChange={(e) => setRequestReason(e.target.value)}
+                placeholder="Explain why you need to open or download this evidence file."
+                className="w-full px-3 py-2 text-xs bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB] resize-y"
+              />
+            </div>
+
+            {requestError && (
+              <div
+                role="alert"
+                className="p-3 bg-red-950/50 border border-red-500/40 rounded-md flex items-start gap-2 text-xs text-red-200"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
+                <span>{requestError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setRequestAccessItem(null)}
+                className="px-4 py-2 text-xs font-medium text-[#9FB0D0] hover:text-[#E6EDF7] hover:bg-[#162449] rounded-md transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={requestSubmitting || requestReason.trim().length < 5}
+                className="px-4 py-2 text-xs font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] rounded-md transition-colors"
+              >
+                {requestSubmitting ? 'Submitting...' : 'Submit Request'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Safe Plain-Text Preview Modal */}
+      {previewData && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0A1128]/80 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="preview-modal-title"
+        >
+          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#1F2F5C] flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h3
+                  id="preview-modal-title"
+                  className="text-sm font-semibold text-[#E6EDF7] truncate"
+                >
+                  {previewData.fileName}
+                </h3>
+                <p className="text-xs text-[#9FB0D0] mt-0.5">
+                  <span className="font-mono">{formatBytes(previewData.sizeBytes)}</span>
+                  {' · '}
+                  <span className="font-mono">{previewData.mimeType}</span>
+                  {' · '}Approval expires{' '}
+                  <span className="font-mono tabular-nums">
+                    {formatTimestamp(previewData.expiresAt)}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewData(null)}
+                aria-label="Close preview"
+                className="p-1.5 text-[#9FB0D0] hover:text-[#E6EDF7] rounded-md hover:bg-[#162449]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-auto flex-1">
+              {previewData.isText && previewData.previewText !== null ? (
+                <pre className="font-mono text-xs text-[#E6EDF7] bg-[#0A1128] border border-[#1F2F5C] rounded-md p-4 whitespace-pre-wrap break-words leading-relaxed">
+                  {previewData.previewText}
+                </pre>
+              ) : (
+                <p className="text-sm text-[#9FB0D0]">
+                  Inline text preview is not available for this binary file type ({previewData.mimeType}).
+                  Use the Download button while your 15-minute approval is active.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Admin Tamper Simulation Confirmation Modal */}
       {confirmTamperItem && (

@@ -32,7 +32,9 @@ import {
   collections,
   getDb,
   isMongoConfigured,
+  type AccessRequestDoc,
   type CaseStatus,
+  type EvidenceDoc,
   type SessionDoc,
 } from './server/db.ts';
 
@@ -44,6 +46,7 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_FILE_SIZE_BYTES = 500 * 1024; // 500 KB strict limit
 const SESSION_DURATION_MS = 12 * 60 * 60 * 1000; // 12 hours
+const APPROVAL_DURATION_MS = 15 * 60 * 1000; // 15-minute dual-approval window
 const VALID_CASE_STATUSES: CaseStatus[] = ['Open', 'Under Review', 'Closed'];
 
 // Attach authenticated session to Express Request objects.
@@ -129,6 +132,111 @@ function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFuncti
     return;
   }
   next();
+}
+
+/** Compute effective status and remaining seconds for an access request using server time. */
+function serializeAccessRequest(doc: AccessRequestDoc, nowMs = Date.now()) {
+  let effectiveStatus: 'PENDING' | 'APPROVED' | 'EXPIRED' | 'REJECTED' = doc.status;
+  let remainingSeconds = 0;
+
+  if (doc.status === 'APPROVED' && doc.expiresAt) {
+    const expiresMs = new Date(doc.expiresAt).getTime();
+    if (expiresMs <= nowMs) {
+      effectiveStatus = 'EXPIRED';
+    } else {
+      remainingSeconds = Math.ceil((expiresMs - nowMs) / 1000);
+    }
+  }
+
+  return {
+    id: doc._id!.toHexString(),
+    evidenceId: doc.evidenceId,
+    caseId: doc.caseId,
+    caseNumber: doc.caseNumber,
+    fileName: doc.fileName,
+    requestedByUsername: doc.requestedByUsername,
+    requestedByName: doc.requestedByName,
+    requestedByRole: doc.requestedByRole,
+    reason: doc.reason,
+    status: doc.status,
+    effectiveStatus,
+    requestedAt: doc.requestedAt,
+    reviewedByUsername: doc.reviewedByUsername,
+    reviewedByName: doc.reviewedByName,
+    reviewedByRole: doc.reviewedByRole,
+    reviewNote: doc.reviewNote,
+    reviewedAt: doc.reviewedAt,
+    expiresAt: doc.expiresAt,
+    remainingSeconds,
+  };
+}
+
+/** Find an active (approved and not expired) dual-control approval for a user + evidence item. */
+async function findActiveApproval(
+  evidenceId: string,
+  username: string
+): Promise<AccessRequestDoc | null> {
+  const { accessRequests } = await collections();
+  const nowIso = new Date().toISOString();
+  return accessRequests.findOne(
+    {
+      evidenceId,
+      requestedByUsername: username,
+      status: 'APPROVED',
+      expiresAt: { $gt: nowIso },
+    },
+    { sort: { reviewedAt: -1 } }
+  );
+}
+
+/** Decrypt AES-256-GCM evidence bytes (or return legacy plaintext bytes). */
+function readEvidencePlaintext(
+  item: EvidenceDoc
+): { buffer: Buffer } | { status: number; error: string; code?: string } {
+  if (item.isEncrypted) {
+    if (!isEvidenceKeyConfigured()) {
+      return {
+        status: 503,
+        error:
+          'EVIDENCE_KEY secret is missing or invalid. Add the key in Settings -> Secrets to decrypt this file.',
+        code: 'EVIDENCE_KEY_MISSING',
+      };
+    }
+    if (!item.ciphertextBase64 || !item.ivBase64 || !item.authTagBase64) {
+      return { status: 500, error: 'Encrypted evidence record is incomplete.' };
+    }
+    try {
+      const buffer = decryptEvidenceBuffer({
+        ivBase64: item.ivBase64,
+        authTagBase64: item.authTagBase64,
+        ciphertextBase64: item.ciphertextBase64,
+      });
+      return { buffer };
+    } catch {
+      return {
+        status: 409,
+        error:
+          'AES-256-GCM decryption failed: stored ciphertext or authentication tag was altered, or EVIDENCE_KEY does not match.',
+      };
+    }
+  }
+  return { buffer: Buffer.from(item.dataBase64 || '', 'base64') };
+}
+
+/** Allow safe in-app plain-text preview only for non-executable text MIME types. */
+function isPreviewableTextMime(mimeType: string, fileName: string): boolean {
+  const lowerMime = mimeType.toLowerCase();
+  if (
+    lowerMime.startsWith('text/plain') ||
+    lowerMime.startsWith('text/csv') ||
+    lowerMime.startsWith('text/log') ||
+    lowerMime === 'application/json' ||
+    lowerMime === 'application/xml' ||
+    lowerMime === 'text/xml'
+  ) {
+    return true;
+  }
+  return /\.(txt|log|csv|json|xml|md)$/i.test(fileName);
 }
 
 async function startServer() {
@@ -401,7 +509,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/cases/:id', requireMongo, requireAuth, async (req, res) => {
+  app.get('/api/cases/:id', requireMongo, requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
       const id = req.params.id;
       if (!ObjectId.isValid(id)) {
@@ -409,7 +517,7 @@ async function startServer() {
         return;
       }
 
-      const { cases, evidence } = await collections();
+      const { cases, evidence, accessRequests } = await collections();
       const found = await cases.findOne({ _id: new ObjectId(id) });
       if (!found) {
         res.status(404).json({ error: 'Case not found.' });
@@ -432,6 +540,27 @@ async function startServer() {
         .sort({ uploadedAt: -1 })
         .toArray();
 
+      // Load the current user's latest access request per evidence item in this case.
+      const s = req.session!;
+      const evidenceIds = evidenceDocs.map((e) => e._id!.toHexString());
+      const myRequests = evidenceIds.length
+        ? await accessRequests
+            .find({
+              evidenceId: { $in: evidenceIds },
+              requestedByUsername: s.username,
+            })
+            .sort({ requestedAt: -1 })
+            .toArray()
+        : [];
+
+      const nowMs = Date.now();
+      const accessByEvidence = new Map<string, ReturnType<typeof serializeAccessRequest>>();
+      for (const reqDoc of myRequests) {
+        if (!accessByEvidence.has(reqDoc.evidenceId)) {
+          accessByEvidence.set(reqDoc.evidenceId, serializeAccessRequest(reqDoc, nowMs));
+        }
+      }
+
       res.json({
         caseItem: {
           id: found._id!.toHexString(),
@@ -444,23 +573,44 @@ async function startServer() {
           createdByName: found.createdByName,
           createdAt: found.createdAt,
         },
-        evidence: evidenceDocs.map((e) => ({
-          id: e._id!.toHexString(),
-          caseId: e.caseId,
-          caseNumber: e.caseNumber,
-          fileName: e.fileName,
-          mimeType: e.mimeType,
-          sizeBytes: e.sizeBytes,
-          sha256Hash: e.sha256Hash,
-          isEncrypted: Boolean(e.isEncrypted),
-          encryptionAlg: e.isEncrypted ? e.encryptionAlg || 'AES-256-GCM' : null,
-          uploadedByUsername: e.uploadedByUsername,
-          uploadedByName: e.uploadedByName,
-          uploadedAt: e.uploadedAt,
-          lastVerifiedAt: e.lastVerifiedAt,
-          lastVerifyStatus: e.lastVerifyStatus,
-          tamperedCount: e.tamperedCount,
-        })),
+        evidence: evidenceDocs.map((e) => {
+          const evId = e._id!.toHexString();
+          const latestReq = accessByEvidence.get(evId) || null;
+          return {
+            id: evId,
+            caseId: e.caseId,
+            caseNumber: e.caseNumber,
+            fileName: e.fileName,
+            mimeType: e.mimeType,
+            sizeBytes: e.sizeBytes,
+            sha256Hash: e.sha256Hash,
+            isEncrypted: Boolean(e.isEncrypted),
+            encryptionAlg: e.isEncrypted ? e.encryptionAlg || 'AES-256-GCM' : null,
+            uploadedByUsername: e.uploadedByUsername,
+            uploadedByName: e.uploadedByName,
+            uploadedAt: e.uploadedAt,
+            lastVerifiedAt: e.lastVerifiedAt,
+            lastVerifyStatus: e.lastVerifyStatus,
+            tamperedCount: e.tamperedCount,
+            myAccess: latestReq
+              ? {
+                  requestId: latestReq.id,
+                  status: latestReq.effectiveStatus,
+                  expiresAt: latestReq.expiresAt,
+                  remainingSeconds: latestReq.remainingSeconds,
+                  reviewNote: latestReq.reviewNote,
+                  reviewedByName: latestReq.reviewedByName,
+                }
+              : {
+                  requestId: null,
+                  status: 'NONE',
+                  expiresAt: null,
+                  remainingSeconds: 0,
+                  reviewNote: null,
+                  reviewedByName: null,
+                },
+          };
+        }),
       });
     } catch (err) {
       console.error('Get case detail error:', err);
@@ -594,66 +744,151 @@ async function startServer() {
     }
   );
 
-  app.get('/api/evidence/:id/download', requireMongo, requireAuth, async (req, res) => {
-    try {
-      const id = req.params.id;
-      if (!ObjectId.isValid(id)) {
-        res.status(400).json({ error: 'Invalid evidence ID.' });
-        return;
-      }
+  // ------------------------------------------------------------------
+  // 4b. File Content Access (strictly gated by two-officer 15-min approval)
+  // ------------------------------------------------------------------
+  app.get(
+    '/api/evidence/:id/download',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          res.status(400).json({ error: 'Invalid evidence ID.' });
+          return;
+        }
 
-      const { evidence } = await collections();
-      const item = await evidence.findOne({ _id: new ObjectId(id) });
-      if (!item) {
-        res.status(404).json({ error: 'Evidence item not found.' });
-        return;
-      }
+        const { evidence } = await collections();
+        const item = await evidence.findOne({ _id: new ObjectId(id) });
+        if (!item) {
+          res.status(404).json({ error: 'Evidence item not found.' });
+          return;
+        }
 
-      let fileBuffer: Buffer;
-      if (item.isEncrypted) {
-        if (!isEvidenceKeyConfigured()) {
-          res.status(503).json({
+        const s = req.session!;
+        const approval = await findActiveApproval(id, s.username);
+        if (!approval) {
+          await appendAuditLog({
+            action: 'ACCESS_DENIED',
+            actorUsername: s.username,
+            actorRole: s.role,
+            targetType: 'evidence',
+            targetId: `${item.caseNumber}/${item.fileName}`,
+            details: 'Blocked download attempt: no active two-officer approval (valid for 15 minutes).',
+          });
+          res.status(403).json({
             error:
-              'EVIDENCE_KEY secret is missing or invalid. Add the key in Settings -> Secrets to decrypt this file.',
-            code: 'EVIDENCE_KEY_MISSING',
+              'Active two-officer approval is required to download this evidence (valid for 15 minutes after approval). Submit an access request first.',
+            code: 'APPROVAL_REQUIRED',
           });
           return;
         }
-        if (!item.ciphertextBase64 || !item.ivBase64 || !item.authTagBase64) {
-          res.status(500).json({ error: 'Encrypted evidence record is incomplete.' });
-          return;
-        }
-        try {
-          fileBuffer = decryptEvidenceBuffer({
-            ivBase64: item.ivBase64,
-            authTagBase64: item.authTagBase64,
-            ciphertextBase64: item.ciphertextBase64,
-          });
-        } catch {
-          res.status(409).json({
-            error:
-              'AES-256-GCM decryption failed: stored ciphertext or authentication tag was altered, or EVIDENCE_KEY does not match.',
-          });
-          return;
-        }
-      } else {
-        // Legacy pre-Phase 2 unencrypted file support.
-        fileBuffer = Buffer.from(item.dataBase64 || '', 'base64');
-      }
 
-      res.setHeader('Content-Type', 'application/octet-stream');
-      res.setHeader(
-        'Content-Disposition',
-        `attachment; filename="${safeDownloadName(item.fileName)}"`
-      );
-      res.setHeader('Content-Length', String(fileBuffer.length));
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.send(fileBuffer);
-    } catch (err) {
-      console.error('Download evidence error:', err);
-      res.status(500).json({ error: 'Failed to download evidence file.' });
+        const decrypted = readEvidencePlaintext(item);
+        if ('error' in decrypted) {
+          res.status(decrypted.status).json({
+            error: decrypted.error,
+            ...(decrypted.code ? { code: decrypted.code } : {}),
+          });
+          return;
+        }
+
+        await appendAuditLog({
+          action: 'EVIDENCE_ACCESSED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'evidence',
+          targetId: `${item.caseNumber}/${item.fileName}`,
+          details: `Downloaded evidence under approval #${approval._id!.toHexString().slice(-6)} (approved by ${approval.reviewedByUsername}, expires ${approval.expiresAt}).`,
+        });
+
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="${safeDownloadName(item.fileName)}"`
+        );
+        res.setHeader('Content-Length', String(decrypted.buffer.length));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.send(decrypted.buffer);
+      } catch (err) {
+        console.error('Download evidence error:', err);
+        res.status(500).json({ error: 'Failed to download evidence file.' });
+      }
     }
-  });
+  );
+
+  app.get(
+    '/api/evidence/:id/preview',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          res.status(400).json({ error: 'Invalid evidence ID.' });
+          return;
+        }
+
+        const { evidence } = await collections();
+        const item = await evidence.findOne({ _id: new ObjectId(id) });
+        if (!item) {
+          res.status(404).json({ error: 'Evidence item not found.' });
+          return;
+        }
+
+        const s = req.session!;
+        const approval = await findActiveApproval(id, s.username);
+        if (!approval) {
+          await appendAuditLog({
+            action: 'ACCESS_DENIED',
+            actorUsername: s.username,
+            actorRole: s.role,
+            targetType: 'evidence',
+            targetId: `${item.caseNumber}/${item.fileName}`,
+            details: 'Blocked open/preview attempt: no active two-officer approval (valid for 15 minutes).',
+          });
+          res.status(403).json({
+            error:
+              'Active two-officer approval is required to open this evidence (valid for 15 minutes after approval). Submit an access request first.',
+            code: 'APPROVAL_REQUIRED',
+          });
+          return;
+        }
+
+        const decrypted = readEvidencePlaintext(item);
+        if ('error' in decrypted) {
+          res.status(decrypted.status).json({
+            error: decrypted.error,
+            ...(decrypted.code ? { code: decrypted.code } : {}),
+          });
+          return;
+        }
+
+        await appendAuditLog({
+          action: 'EVIDENCE_ACCESSED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'evidence',
+          targetId: `${item.caseNumber}/${item.fileName}`,
+          details: `Opened evidence preview under approval #${approval._id!.toHexString().slice(-6)} (approved by ${approval.reviewedByUsername}, expires ${approval.expiresAt}).`,
+        });
+
+        const isText = isPreviewableTextMime(item.mimeType, item.fileName);
+        res.json({
+          fileName: item.fileName,
+          mimeType: item.mimeType,
+          sizeBytes: item.sizeBytes,
+          isText,
+          previewText: isText ? decrypted.buffer.toString('utf8') : null,
+          expiresAt: approval.expiresAt,
+        });
+      } catch (err) {
+        console.error('Preview evidence error:', err);
+        res.status(500).json({ error: 'Failed to open evidence file.' });
+      }
+    }
+  );
 
   app.post(
     '/api/evidence/:id/verify',
@@ -836,6 +1071,280 @@ async function startServer() {
       } catch (err) {
         console.error('Simulate tamper error:', err);
         res.status(500).json({ error: 'Failed to simulate tampering.' });
+      }
+    }
+  );
+
+  // ------------------------------------------------------------------
+  // 4c. Two-Officer Access Approval Requests (15-min expiry, no self-approval)
+  // ------------------------------------------------------------------
+  app.get('/api/access-requests', requireMongo, requireAuth, async (_req, res) => {
+    try {
+      const { accessRequests } = await collections();
+      const docs = await accessRequests.find().sort({ requestedAt: -1 }).limit(200).toArray();
+      const nowMs = Date.now();
+      res.json({
+        requests: docs.map((d) => serializeAccessRequest(d, nowMs)),
+      });
+    } catch (err) {
+      console.error('List access requests error:', err);
+      res.status(500).json({ error: 'Failed to load access requests.' });
+    }
+  });
+
+  app.post(
+    '/api/evidence/:id/access-requests',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const evidenceId = req.params.id;
+        if (!ObjectId.isValid(evidenceId)) {
+          res.status(400).json({ error: 'Invalid evidence ID.' });
+          return;
+        }
+
+        const reason = readStringField(req.body?.reason, 500);
+        if (!reason || reason.length < 5) {
+          res.status(400).json({
+            error: 'Provide a short reason for requesting access (5–500 characters).',
+          });
+          return;
+        }
+
+        const { evidence, accessRequests } = await collections();
+        const item = await evidence.findOne(
+          { _id: new ObjectId(evidenceId) },
+          { projection: { dataBase64: 0, ciphertextBase64: 0, ivBase64: 0, authTagBase64: 0 } }
+        );
+        if (!item) {
+          res.status(404).json({ error: 'Evidence item not found.' });
+          return;
+        }
+
+        const s = req.session!;
+        const activeApproval = await findActiveApproval(evidenceId, s.username);
+        if (activeApproval) {
+          res.status(409).json({
+            error: 'You already have an active approved access window for this evidence.',
+          });
+          return;
+        }
+
+        const existingPending = await accessRequests.findOne({
+          evidenceId,
+          requestedByUsername: s.username,
+          status: 'PENDING',
+        });
+        if (existingPending) {
+          res.status(409).json({
+            error: 'You already have a pending access request awaiting approval for this evidence.',
+          });
+          return;
+        }
+
+        const requestedAt = new Date().toISOString();
+        const doc: AccessRequestDoc = {
+          evidenceId,
+          caseId: item.caseId,
+          caseNumber: item.caseNumber,
+          fileName: item.fileName,
+          requestedByUsername: s.username,
+          requestedByName: s.displayName,
+          requestedByRole: s.role,
+          reason,
+          status: 'PENDING',
+          requestedAt,
+          reviewedByUsername: null,
+          reviewedByName: null,
+          reviewedByRole: null,
+          reviewNote: null,
+          reviewedAt: null,
+          expiresAt: null,
+        };
+
+        const insertResult = await accessRequests.insertOne(doc);
+        doc._id = insertResult.insertedId;
+
+        await appendAuditLog({
+          action: 'ACCESS_REQUESTED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'evidence',
+          targetId: `${item.caseNumber}/${item.fileName}`,
+          details: `Requested open/download access. Reason: "${reason}".`,
+        });
+
+        res.status(201).json({ request: serializeAccessRequest(doc) });
+      } catch (err) {
+        console.error('Create access request error:', err);
+        res.status(500).json({ error: 'Failed to submit access request.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/access-requests/:id/approve',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const requestId = req.params.id;
+        if (!ObjectId.isValid(requestId)) {
+          res.status(400).json({ error: 'Invalid access request ID.' });
+          return;
+        }
+
+        const reviewNote =
+          typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
+        const s = req.session!;
+        const { accessRequests } = await collections();
+
+        const existing = await accessRequests.findOne({ _id: new ObjectId(requestId) });
+        if (!existing) {
+          res.status(404).json({ error: 'Access request not found.' });
+          return;
+        }
+
+        // Strict dual-control enforcement: nobody can approve their own request.
+        if (existing.requestedByUsername === s.username) {
+          res.status(403).json({
+            error: 'You cannot approve your own access request. A different officer must review it.',
+          });
+          return;
+        }
+
+        if (existing.status !== 'PENDING') {
+          res.status(409).json({
+            error: `This request has already been ${existing.status.toLowerCase()}.`,
+          });
+          return;
+        }
+
+        const reviewedAtDate = new Date();
+        const reviewedAt = reviewedAtDate.toISOString();
+        const expiresAt = new Date(reviewedAtDate.getTime() + APPROVAL_DURATION_MS).toISOString();
+
+        // Atomic guard prevents race conditions or self-approval bypasses.
+        const updated = await accessRequests.findOneAndUpdate(
+          {
+            _id: existing._id,
+            status: 'PENDING',
+            requestedByUsername: { $ne: s.username },
+          },
+          {
+            $set: {
+              status: 'APPROVED',
+              reviewedByUsername: s.username,
+              reviewedByName: s.displayName,
+              reviewedByRole: s.role,
+              reviewNote: reviewNote || null,
+              reviewedAt,
+              expiresAt,
+            },
+          },
+          { returnDocument: 'after' }
+        );
+
+        if (!updated) {
+          res.status(409).json({ error: 'Request is no longer pending or cannot be approved.' });
+          return;
+        }
+
+        await appendAuditLog({
+          action: 'ACCESS_APPROVED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'evidence',
+          targetId: `${existing.caseNumber}/${existing.fileName}`,
+          details: `Approved access for ${existing.requestedByUsername} (valid 15 min until ${expiresAt}).${reviewNote ? ` Note: "${reviewNote}".` : ''}`,
+        });
+
+        res.json({ request: serializeAccessRequest(updated) });
+      } catch (err) {
+        console.error('Approve access request error:', err);
+        res.status(500).json({ error: 'Failed to approve access request.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/access-requests/:id/reject',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const requestId = req.params.id;
+        if (!ObjectId.isValid(requestId)) {
+          res.status(400).json({ error: 'Invalid access request ID.' });
+          return;
+        }
+
+        const reviewNote =
+          typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
+        const s = req.session!;
+        const { accessRequests } = await collections();
+
+        const existing = await accessRequests.findOne({ _id: new ObjectId(requestId) });
+        if (!existing) {
+          res.status(404).json({ error: 'Access request not found.' });
+          return;
+        }
+
+        if (existing.requestedByUsername === s.username) {
+          res.status(403).json({
+            error: 'You cannot review your own access request. A different officer must review it.',
+          });
+          return;
+        }
+
+        if (existing.status !== 'PENDING') {
+          res.status(409).json({
+            error: `This request has already been ${existing.status.toLowerCase()}.`,
+          });
+          return;
+        }
+
+        const reviewedAt = new Date().toISOString();
+
+        const updated = await accessRequests.findOneAndUpdate(
+          {
+            _id: existing._id,
+            status: 'PENDING',
+            requestedByUsername: { $ne: s.username },
+          },
+          {
+            $set: {
+              status: 'REJECTED',
+              reviewedByUsername: s.username,
+              reviewedByName: s.displayName,
+              reviewedByRole: s.role,
+              reviewNote: reviewNote || null,
+              reviewedAt,
+              expiresAt: null,
+            },
+          },
+          { returnDocument: 'after' }
+        );
+
+        if (!updated) {
+          res.status(409).json({ error: 'Request is no longer pending or cannot be rejected.' });
+          return;
+        }
+
+        await appendAuditLog({
+          action: 'ACCESS_REJECTED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'evidence',
+          targetId: `${existing.caseNumber}/${existing.fileName}`,
+          details: `Rejected access for ${existing.requestedByUsername}.${reviewNote ? ` Note: "${reviewNote}".` : ''}`,
+        });
+
+        res.json({ request: serializeAccessRequest(updated) });
+      } catch (err) {
+        console.error('Reject access request error:', err);
+        res.status(500).json({ error: 'Failed to reject access request.' });
       }
     }
   );

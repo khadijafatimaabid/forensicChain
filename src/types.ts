@@ -25,6 +25,48 @@ export interface CaseItem {
   tamperedCount?: number;
 }
 
+export type AccessRequestEffectiveStatus = 'PENDING' | 'APPROVED' | 'EXPIRED' | 'REJECTED';
+
+export interface EvidenceAccessSummary {
+  requestId: string | null;
+  status: 'NONE' | AccessRequestEffectiveStatus;
+  expiresAt: string | null;
+  remainingSeconds: number;
+  reviewNote: string | null;
+  reviewedByName: string | null;
+}
+
+export interface AccessRequestItem {
+  id: string;
+  evidenceId: string;
+  caseId: string;
+  caseNumber: string;
+  fileName: string;
+  requestedByUsername: string;
+  requestedByName: string;
+  requestedByRole: UserRole;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  effectiveStatus: AccessRequestEffectiveStatus;
+  requestedAt: string;
+  reviewedByUsername: string | null;
+  reviewedByName: string | null;
+  reviewedByRole: UserRole | null;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  expiresAt: string | null;
+  remainingSeconds: number;
+}
+
+export interface EvidencePreviewResponse {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  isText: boolean;
+  previewText: string | null;
+  expiresAt: string;
+}
+
 export interface EvidenceItem {
   id: string;
   caseId: string;
@@ -41,6 +83,7 @@ export interface EvidenceItem {
   lastVerifiedAt: string | null;
   lastVerifyStatus: 'MATCH' | 'TAMPERED' | null;
   tamperedCount: number;
+  myAccess?: EvidenceAccessSummary;
 }
 
 export interface VerifyIntegrityResult {
@@ -59,7 +102,12 @@ export type AuditAction =
   | 'CASE_CREATED'
   | 'EVIDENCE_UPLOADED'
   | 'INTEGRITY_VERIFIED'
-  | 'TAMPER_SIMULATED';
+  | 'TAMPER_SIMULATED'
+  | 'ACCESS_REQUESTED'
+  | 'ACCESS_APPROVED'
+  | 'ACCESS_REJECTED'
+  | 'EVIDENCE_ACCESSED'
+  | 'ACCESS_DENIED';
 
 export interface AuditLogEntry {
   id: string;

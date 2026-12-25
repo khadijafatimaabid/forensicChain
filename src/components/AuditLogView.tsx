@@ -32,14 +32,27 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   EVIDENCE_UPLOADED: 'Evidence uploaded',
   INTEGRITY_VERIFIED: 'Integrity verified',
   TAMPER_SIMULATED: 'Tampering simulated',
+  ACCESS_REQUESTED: 'Access requested',
+  ACCESS_APPROVED: 'Access approved',
+  ACCESS_REJECTED: 'Access rejected',
+  EVIDENCE_ACCESSED: 'Evidence accessed',
+  ACCESS_DENIED: 'Access denied',
 };
 
 function actionTextClass(action: AuditAction): string {
-  if (action === 'TAMPER_SIMULATED' || action === 'LOGIN_FAILED') {
+  if (
+    action === 'TAMPER_SIMULATED' ||
+    action === 'LOGIN_FAILED' ||
+    action === 'ACCESS_REJECTED' ||
+    action === 'ACCESS_DENIED'
+  ) {
     return 'text-red-400 font-medium';
   }
-  if (action === 'INTEGRITY_VERIFIED') {
+  if (action === 'INTEGRITY_VERIFIED' || action === 'ACCESS_APPROVED') {
     return 'text-emerald-400 font-medium';
+  }
+  if (action === 'ACCESS_REQUESTED') {
+    return 'text-amber-400 font-medium';
   }
   return 'text-[#E6EDF7] font-medium';
 }
