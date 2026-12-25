@@ -122,9 +122,9 @@ export default function App() {
 
   const navContent = (
     <div className="flex flex-col h-full">
-      <div className="px-5 py-5 border-b border-slate-200 flex items-center justify-between">
-        <div className="flex items-center gap-2.5 text-slate-900">
-          <Shield className="w-5 h-5 shrink-0" strokeWidth={1.75} />
+      <div className="px-5 py-5 border-b border-[#1F2F5C] flex items-center justify-between">
+        <div className="flex items-center gap-2.5 text-[#E6EDF7]">
+          <Shield className="w-5 h-5 shrink-0 text-[#2563EB]" strokeWidth={1.75} />
           <span className="text-base font-bold tracking-tight whitespace-nowrap">
             ForensicChain
           </span>
@@ -132,7 +132,7 @@ export default function App() {
         <button
           onClick={() => setMobileMenuOpen(false)}
           aria-label="Close navigation menu"
-          className="lg:hidden p-1.5 text-slate-500 hover:text-slate-900 rounded-md"
+          className="lg:hidden p-1.5 text-[#9FB0D0] hover:text-[#E6EDF7] rounded-md"
         >
           <X className="w-4 h-4" />
         </button>
@@ -143,8 +143,8 @@ export default function App() {
           onClick={navigateToCases}
           className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
             activeView === 'cases' || activeView === 'case-detail'
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+              ? 'bg-[#2563EB] text-white'
+              : 'text-[#9FB0D0] hover:bg-[#162449] hover:text-[#E6EDF7]'
           }`}
         >
           <FolderOpen className="w-4 h-4 shrink-0" />
@@ -155,8 +155,8 @@ export default function App() {
           onClick={navigateToAudit}
           className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
             activeView === 'audit'
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+              ? 'bg-[#2563EB] text-white'
+              : 'text-[#9FB0D0] hover:bg-[#162449] hover:text-[#E6EDF7]'
           }`}
         >
           <ScrollText className="w-4 h-4 shrink-0" />
@@ -164,10 +164,10 @@ export default function App() {
         </button>
       </nav>
 
-      <div className="p-4 border-t border-slate-200 space-y-3">
+      <div className="p-4 border-t border-[#1F2F5C] space-y-3">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-slate-900 truncate">{user.displayName}</p>
-          <p className="text-xs text-slate-500 mt-0.5 truncate">
+          <p className="text-sm font-semibold text-[#E6EDF7] truncate">{user.displayName}</p>
+          <p className="text-xs text-[#9FB0D0] mt-0.5 truncate">
             <span className="font-mono">{user.badgeNumber}</span>
             <span aria-hidden="true" className="mx-1.5">·</span>
             <span className="capitalize">{user.role}</span>
@@ -176,7 +176,7 @@ export default function App() {
 
         <button
           onClick={handleLogout}
-          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap"
+          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#E6EDF7] bg-[#0A1128] hover:bg-[#162449] border border-[#1F2F5C] rounded-md transition-colors whitespace-nowrap"
         >
           <LogOut className="w-3.5 h-3.5" />
           <span>Sign out</span>
@@ -186,9 +186,9 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen bg-[#0A1128] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-60 shrink-0 bg-white border-r border-slate-200 sticky top-0 h-screen">
+      <aside className="hidden lg:block w-60 shrink-0 bg-[#111C3A] border-r border-[#1F2F5C] sticky top-0 h-screen">
         {navContent}
       </aside>
 
@@ -196,11 +196,11 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-[#0A1128]/75"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative w-64 max-w-[82vw] bg-white border-r border-slate-200 h-full z-10">
+          <aside className="relative w-64 max-w-[82vw] bg-[#111C3A] border-r border-[#1F2F5C] h-full z-10">
             {navContent}
           </aside>
         </div>
@@ -209,31 +209,31 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Breadcrumb Bar */}
-        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <header className="h-14 bg-[#111C3A] border-b border-[#1F2F5C] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-1.5 -ml-1.5 text-slate-600 hover:text-slate-900 rounded-md"
+              className="lg:hidden p-1.5 -ml-1.5 text-[#9FB0D0] hover:text-[#E6EDF7] rounded-md"
             >
               <Menu className="w-5 h-5" />
             </button>
 
             <div className="flex items-center gap-2 text-sm min-w-0 truncate">
-              <span className="font-semibold text-slate-900 whitespace-nowrap lg:hidden">
+              <span className="font-semibold text-[#E6EDF7] whitespace-nowrap lg:hidden">
                 ForensicChain
               </span>
-              <span aria-hidden="true" className="text-slate-300 lg:hidden">/</span>
+              <span aria-hidden="true" className="text-[#1F2F5C] lg:hidden">/</span>
               <button
                 onClick={activeView === 'audit' ? navigateToAudit : navigateToCases}
-                className="text-slate-600 hover:text-slate-900 font-medium whitespace-nowrap"
+                className="text-[#9FB0D0] hover:text-[#E6EDF7] font-medium whitespace-nowrap"
               >
                 {activeView === 'audit' ? 'Audit Log' : 'Cases'}
               </button>
               {activeView === 'case-detail' && selectedCase && (
                 <>
-                  <span aria-hidden="true" className="text-slate-300">/</span>
-                  <span className="font-mono text-xs font-medium text-slate-900 truncate">
+                  <span aria-hidden="true" className="text-[#1F2F5C]">/</span>
+                  <span className="font-mono text-xs font-medium text-[#E6EDF7] truncate">
                     {selectedCase.caseNumber}
                   </span>
                 </>
@@ -241,10 +241,10 @@ export default function App() {
             </div>
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 whitespace-nowrap shrink-0">
+          <div className="hidden sm:flex items-center gap-2 text-xs text-[#9FB0D0] whitespace-nowrap shrink-0">
             <span>{user.username}</span>
             <span aria-hidden="true">·</span>
-            <span className="capitalize font-medium text-slate-700">{user.role}</span>
+            <span className="capitalize font-medium text-[#E6EDF7]">{user.role}</span>
           </div>
         </header>
 
