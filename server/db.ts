@@ -51,9 +51,15 @@ export interface EvidenceDoc {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
-  /** File bytes stored as base64 in MongoDB (strictly capped at 500 KB raw). */
-  dataBase64: string;
-  /** Original SHA-256 hash recorded at upload time. Never modified after upload. */
+  /** Legacy (pre-Phase 2) unencrypted file bytes stored as base64. */
+  dataBase64?: string;
+  /** Phase 2 AES-256-GCM encrypted file payload fields. */
+  isEncrypted?: boolean;
+  encryptionAlg?: string;
+  ivBase64?: string;
+  authTagBase64?: string;
+  ciphertextBase64?: string;
+  /** Original SHA-256 hash of the plaintext file recorded at upload time. Never modified after upload. */
   sha256Hash: string;
   uploadedByUsername: string;
   uploadedByName: string;

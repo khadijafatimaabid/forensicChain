@@ -304,7 +304,7 @@ export function CaseDetailView({
             <h2 className="text-base font-semibold text-[#E6EDF7]">Upload Evidence</h2>
             <p className="text-xs text-[#9FB0D0] mt-0.5">
               Maximum file size: <span className="font-mono font-medium text-[#E6EDF7]">500 KB</span>. Files are
-              stored in MongoDB Atlas and hashed with SHA-256 on the server.
+              hashed with SHA-256 and encrypted with AES-256-GCM (random IV) on the server before storage.
             </p>
           </div>
         </div>
@@ -423,6 +423,10 @@ export function CaseDetailView({
                         <span className="font-mono tabular-nums">
                           {formatTimestamp(item.uploadedAt)}
                         </span>
+                        <span aria-hidden="true">·</span>
+                        <span className={item.isEncrypted ? 'text-emerald-400' : 'text-amber-400'}>
+                          {item.isEncrypted ? 'AES-256-GCM encrypted' : 'Unencrypted (legacy)'}
+                        </span>
                       </div>
                     </div>
 
@@ -506,7 +510,9 @@ export function CaseDetailView({
                           ) : (
                             <>
                               <ShieldAlert className="w-4 h-4 text-red-400" />
-                              Integrity check: TAMPERED — Stored bytes do not match the original hash.
+                              {latestResult.reason === 'GCM_AUTH_FAILED'
+                                ? 'Integrity check: TAMPERED — AES-256-GCM authentication failed (ciphertext or tag altered).'
+                                : 'Integrity check: TAMPERED — Stored bytes do not match the original hash.'}
                             </>
                           )}
                         </span>
@@ -569,7 +575,8 @@ export function CaseDetailView({
                   Simulate File Tampering?
                 </h3>
                 <p className="text-xs text-[#9FB0D0] mt-1.5 leading-relaxed">
-                  This admin demo action flips 1 byte of the stored file{' '}
+                  This admin demo action flips 1 byte of the stored{' '}
+                  {confirmTamperItem.isEncrypted ? 'encrypted ciphertext' : 'legacy file'}{' '}
                   <span className="font-semibold text-[#E6EDF7]">
                     {confirmTamperItem.fileName}
                   </span>{' '}

@@ -20,7 +20,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
 import { appendAuditLog, verifyAuditChain } from './server/audit.ts';
-import { generateSessionToken, safeEqualHex, sha256Hex } from './server/cryptoUtils.ts';
+import {
+  decryptEvidenceBuffer,
+  encryptEvidenceBuffer,
+  generateSessionToken,
+  isEvidenceKeyConfigured,
+  safeEqualHex,
+  sha256Hex,
+} from './server/cryptoUtils.ts';
 import {
   collections,
   getDb,
@@ -141,19 +148,21 @@ async function startServer() {
   // 1. Database readiness check (never leaks secrets or URI)
   // ------------------------------------------------------------------
   app.get('/api/health', async (_req, res) => {
+    const encryptionConfigured = isEvidenceKeyConfigured();
     if (!isMongoConfigured()) {
-      res.json({ configured: false, connected: false });
+      res.json({ configured: false, connected: false, encryptionConfigured });
       return;
     }
     try {
       const db = await getDb();
       await db.command({ ping: 1 });
-      res.json({ configured: true, connected: true });
+      res.json({ configured: true, connected: true, encryptionConfigured });
     } catch (err) {
       console.error('MongoDB health ping failed:', err instanceof Error ? err.message : err);
       res.status(503).json({
         configured: true,
         connected: false,
+        encryptionConfigured,
         error: 'Unable to reach MongoDB Atlas. Check MONGODB_URI and Atlas Network Access rules.',
       });
     }
@@ -407,9 +416,19 @@ async function startServer() {
         return;
       }
 
-      // Exclude raw base64 bytes from the listing response to keep payloads fast.
+      // Exclude raw and encrypted file bytes from the listing response to keep payloads fast.
       const evidenceDocs = await evidence
-        .find({ caseId: id }, { projection: { dataBase64: 0 } })
+        .find(
+          { caseId: id },
+          {
+            projection: {
+              dataBase64: 0,
+              ciphertextBase64: 0,
+              ivBase64: 0,
+              authTagBase64: 0,
+            },
+          }
+        )
         .sort({ uploadedAt: -1 })
         .toArray();
 
@@ -433,6 +452,8 @@ async function startServer() {
           mimeType: e.mimeType,
           sizeBytes: e.sizeBytes,
           sha256Hash: e.sha256Hash,
+          isEncrypted: Boolean(e.isEncrypted),
+          encryptionAlg: e.isEncrypted ? e.encryptionAlg || 'AES-256-GCM' : null,
           uploadedByUsername: e.uploadedByUsername,
           uploadedByName: e.uploadedByName,
           uploadedAt: e.uploadedAt,
@@ -495,8 +516,19 @@ async function startServer() {
           return;
         }
 
+        if (!isEvidenceKeyConfigured()) {
+          res.status(503).json({
+            error:
+              'EVIDENCE_KEY secret is missing or invalid. Add a 64-character hex key in Settings -> Secrets and restart the server before uploading evidence.',
+            code: 'EVIDENCE_KEY_MISSING',
+          });
+          return;
+        }
+
         const s = req.session!;
+        // Hash the original plaintext bytes BEFORE encrypting for storage.
         const sha256Hash = sha256Hex(file.buffer);
+        const encrypted = encryptEvidenceBuffer(file.buffer);
         const cleanName = safeDownloadName(file.originalname);
         const mimeType =
           typeof file.mimetype === 'string' && file.mimetype.length <= 120
@@ -510,7 +542,11 @@ async function startServer() {
           fileName: cleanName,
           mimeType,
           sizeBytes: file.buffer.length,
-          dataBase64: file.buffer.toString('base64'),
+          isEncrypted: true,
+          encryptionAlg: encrypted.encryptionAlg,
+          ivBase64: encrypted.ivBase64,
+          authTagBase64: encrypted.authTagBase64,
+          ciphertextBase64: encrypted.ciphertextBase64,
           sha256Hash,
           uploadedByUsername: s.username,
           uploadedByName: s.displayName,
@@ -529,7 +565,7 @@ async function startServer() {
           actorRole: s.role,
           targetType: 'evidence',
           targetId: `${caseDoc.caseNumber}/${cleanName}`,
-          details: `Uploaded ${cleanName} (${file.buffer.length} bytes, ${mimeType}). SHA-256: ${sha256Hash.slice(0, 16)}...`,
+          details: `Uploaded ${cleanName} (${file.buffer.length} bytes, ${mimeType}), encrypted with ${encrypted.encryptionAlg}. SHA-256: ${sha256Hash.slice(0, 16)}...`,
         });
 
         res.status(201).json({
@@ -541,6 +577,8 @@ async function startServer() {
             mimeType: doc.mimeType,
             sizeBytes: doc.sizeBytes,
             sha256Hash: doc.sha256Hash,
+            isEncrypted: true,
+            encryptionAlg: doc.encryptionAlg,
             uploadedByUsername: doc.uploadedByUsername,
             uploadedByName: doc.uploadedByName,
             uploadedAt: doc.uploadedAt,
@@ -571,7 +609,38 @@ async function startServer() {
         return;
       }
 
-      const fileBuffer = Buffer.from(item.dataBase64, 'base64');
+      let fileBuffer: Buffer;
+      if (item.isEncrypted) {
+        if (!isEvidenceKeyConfigured()) {
+          res.status(503).json({
+            error:
+              'EVIDENCE_KEY secret is missing or invalid. Add the key in Settings -> Secrets to decrypt this file.',
+            code: 'EVIDENCE_KEY_MISSING',
+          });
+          return;
+        }
+        if (!item.ciphertextBase64 || !item.ivBase64 || !item.authTagBase64) {
+          res.status(500).json({ error: 'Encrypted evidence record is incomplete.' });
+          return;
+        }
+        try {
+          fileBuffer = decryptEvidenceBuffer({
+            ivBase64: item.ivBase64,
+            authTagBase64: item.authTagBase64,
+            ciphertextBase64: item.ciphertextBase64,
+          });
+        } catch {
+          res.status(409).json({
+            error:
+              'AES-256-GCM decryption failed: stored ciphertext or authentication tag was altered, or EVIDENCE_KEY does not match.',
+          });
+          return;
+        }
+      } else {
+        // Legacy pre-Phase 2 unencrypted file support.
+        fileBuffer = Buffer.from(item.dataBase64 || '', 'base64');
+      }
+
       res.setHeader('Content-Type', 'application/octet-stream');
       res.setHeader(
         'Content-Disposition',
@@ -605,11 +674,46 @@ async function startServer() {
           return;
         }
 
-        const storedBytes = Buffer.from(item.dataBase64, 'base64');
-        const computedHash = sha256Hex(storedBytes);
-        const status: 'MATCH' | 'TAMPERED' = safeEqualHex(computedHash, item.sha256Hash)
-          ? 'MATCH'
-          : 'TAMPERED';
+        let status: 'MATCH' | 'TAMPERED';
+        let computedHash: string;
+        let reason: string | undefined;
+
+        if (item.isEncrypted) {
+          if (!isEvidenceKeyConfigured()) {
+            res.status(503).json({
+              error:
+                'EVIDENCE_KEY secret is missing or invalid. Add the key in Settings -> Secrets to verify encrypted evidence.',
+              code: 'EVIDENCE_KEY_MISSING',
+            });
+            return;
+          }
+          if (!item.ciphertextBase64 || !item.ivBase64 || !item.authTagBase64) {
+            status = 'TAMPERED';
+            computedHash = 'MISSING_ENCRYPTED_PAYLOAD';
+            reason = 'GCM_AUTH_FAILED';
+          } else {
+            try {
+              const plaintext = decryptEvidenceBuffer({
+                ivBase64: item.ivBase64,
+                authTagBase64: item.authTagBase64,
+                ciphertextBase64: item.ciphertextBase64,
+              });
+              computedHash = sha256Hex(plaintext);
+              status = safeEqualHex(computedHash, item.sha256Hash) ? 'MATCH' : 'TAMPERED';
+            } catch {
+              // AES-256-GCM rejects modified ciphertext/IV/tag before yielding plaintext.
+              status = 'TAMPERED';
+              computedHash = 'AES-256-GCM authentication failed (ciphertext or tag altered)';
+              reason = 'GCM_AUTH_FAILED';
+            }
+          }
+        } else {
+          // Legacy pre-Phase 2 unencrypted file verification.
+          const storedBytes = Buffer.from(item.dataBase64 || '', 'base64');
+          computedHash = sha256Hex(storedBytes);
+          status = safeEqualHex(computedHash, item.sha256Hash) ? 'MATCH' : 'TAMPERED';
+        }
+
         const verifiedAt = new Date().toISOString();
 
         await evidence.updateOne(
@@ -623,13 +727,18 @@ async function startServer() {
         );
 
         const s = req.session!;
+        const detailHashNote =
+          reason === 'GCM_AUTH_FAILED'
+            ? 'AES-256-GCM authentication tag mismatch detected.'
+            : `Original: ${item.sha256Hash.slice(0, 16)}..., Recalculated: ${computedHash.slice(0, 16)}...`;
+
         await appendAuditLog({
           action: 'INTEGRITY_VERIFIED',
           actorUsername: s.username,
           actorRole: s.role,
           targetType: 'evidence',
           targetId: `${item.caseNumber}/${item.fileName}`,
-          details: `Integrity check result: ${status}. Original: ${item.sha256Hash.slice(0, 16)}..., Recalculated: ${computedHash.slice(0, 16)}...`,
+          details: `Integrity check result: ${status}${item.isEncrypted ? ' (AES-256-GCM)' : ' (legacy unencrypted)'}. ${detailHashNote}`,
         });
 
         res.json({
@@ -638,6 +747,7 @@ async function startServer() {
           originalHash: item.sha256Hash,
           computedHash,
           verifiedAt,
+          ...(reason ? { reason } : {}),
         });
       } catch (err) {
         console.error('Verify integrity error:', err);
@@ -646,7 +756,8 @@ async function startServer() {
     }
   );
 
-  // Admin-only demo action: flips one byte in the stored file without touching the saved hash.
+  // Admin-only demo action: flips one byte in stored ciphertext (or legacy plaintext)
+  // without touching the original SHA-256 hash or GCM auth tag.
   app.post(
     '/api/evidence/:id/simulate-tamper',
     requireMongo,
@@ -667,23 +778,40 @@ async function startServer() {
           return;
         }
 
-        const bytes = Buffer.from(item.dataBase64, 'base64');
-        if (bytes.length === 0) {
-          res.status(400).json({ error: 'Evidence file has no bytes to modify.' });
-          return;
-        }
-
-        // XOR the first byte with 0xFF so the stored file changes deterministically.
-        bytes[0] = bytes[0] ^ 0xff;
-        const tamperedBase64 = bytes.toString('base64');
-
-        await evidence.updateOne(
-          { _id: item._id },
-          {
-            $set: { dataBase64: tamperedBase64 },
-            $inc: { tamperedCount: 1 },
+        if (item.isEncrypted) {
+          if (!item.ciphertextBase64) {
+            res.status(400).json({ error: 'Encrypted evidence has no ciphertext bytes to modify.' });
+            return;
           }
-        );
+          const cipherBytes = Buffer.from(item.ciphertextBase64, 'base64');
+          if (cipherBytes.length === 0) {
+            res.status(400).json({ error: 'Encrypted evidence ciphertext is empty.' });
+            return;
+          }
+          // XOR the first ciphertext byte with 0xFF so AES-256-GCM auth tag verification fails.
+          cipherBytes[0] = cipherBytes[0] ^ 0xff;
+          await evidence.updateOne(
+            { _id: item._id },
+            {
+              $set: { ciphertextBase64: cipherBytes.toString('base64') },
+              $inc: { tamperedCount: 1 },
+            }
+          );
+        } else {
+          const bytes = Buffer.from(item.dataBase64 || '', 'base64');
+          if (bytes.length === 0) {
+            res.status(400).json({ error: 'Evidence file has no bytes to modify.' });
+            return;
+          }
+          bytes[0] = bytes[0] ^ 0xff;
+          await evidence.updateOne(
+            { _id: item._id },
+            {
+              $set: { dataBase64: bytes.toString('base64') },
+              $inc: { tamperedCount: 1 },
+            }
+          );
+        }
 
         const s = req.session!;
         await appendAuditLog({
@@ -692,14 +820,18 @@ async function startServer() {
           actorRole: s.role,
           targetType: 'evidence',
           targetId: `${item.caseNumber}/${item.fileName}`,
-          details: 'Admin simulated byte-level file tampering for demo verification (1 byte altered in stored payload).',
+          details: item.isEncrypted
+            ? 'Admin simulated byte-level tampering on stored AES-256-GCM ciphertext (1 byte altered).'
+            : 'Admin simulated byte-level file tampering for demo verification (1 byte altered in legacy payload).',
         });
 
         res.json({
           ok: true,
           id,
           tamperedCount: item.tamperedCount + 1,
-          message: 'One byte of the stored file was modified. Click "Verify integrity" to detect the mismatch.',
+          message: item.isEncrypted
+            ? 'One byte of the stored ciphertext was modified. Click "Verify integrity" to detect the tampering.'
+            : 'One byte of the stored file was modified. Click "Verify integrity" to detect the mismatch.',
         });
       } catch (err) {
         console.error('Simulate tamper error:', err);

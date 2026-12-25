@@ -33,6 +33,8 @@ export interface EvidenceItem {
   mimeType: string;
   sizeBytes: number;
   sha256Hash: string;
+  isEncrypted?: boolean;
+  encryptionAlg?: string | null;
   uploadedByUsername: string;
   uploadedByName: string;
   uploadedAt: string;
@@ -47,6 +49,7 @@ export interface VerifyIntegrityResult {
   originalHash: string;
   computedHash: string;
   verifiedAt: string;
+  reason?: string;
 }
 
 export type AuditAction =
@@ -90,5 +93,6 @@ export interface ChainVerifyResult {
 export interface HealthStatus {
   configured: boolean;
   connected: boolean;
+  encryptionConfigured?: boolean;
   error?: string;
 }
