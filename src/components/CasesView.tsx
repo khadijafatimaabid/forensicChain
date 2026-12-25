@@ -36,7 +36,7 @@ function statusTextClass(status: CaseStatus): string {
     case 'Under Review':
       return 'text-amber-400 font-medium';
     case 'Closed':
-      return 'text-[#9FB0D0] font-medium';
+      return 'text-[#94A6C8] font-medium';
   }
 }
 
@@ -128,13 +128,13 @@ export function CasesView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#E6EDF7]">Cases</h1>
-          <p className="text-sm text-[#9FB0D0] mt-1">
+          <p className="text-sm text-[#94A6C8] mt-1">
             Create investigation cases, upload evidence files, and verify SHA-256 digests.
           </p>
         </div>
         <button
           onClick={openModal}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>New Case</span>
@@ -142,27 +142,27 @@ export function CasesView({
       </div>
 
       {/* Flat horizontal summary strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 bg-[#111C3A] border border-[#1F2F5C] rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-[#1F2F5C]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 bg-[#0A1122] border border-[#162341] rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-[#162341]">
         <div className="p-4 sm:p-5">
-          <p className="text-xs font-medium text-[#9FB0D0]">Total Cases</p>
+          <p className="text-xs font-medium text-[#94A6C8]">Total Cases</p>
           <p className="text-2xl font-semibold text-[#E6EDF7] font-mono tabular-nums mt-1">
             {cases.length}
           </p>
         </div>
-        <div className="p-4 sm:p-5 border-l border-[#1F2F5C] lg:border-l-0">
-          <p className="text-xs font-medium text-[#9FB0D0]">Open Cases</p>
+        <div className="p-4 sm:p-5 border-l border-[#162341] lg:border-l-0">
+          <p className="text-xs font-medium text-[#94A6C8]">Open Cases</p>
           <p className="text-2xl font-semibold text-emerald-400 font-mono tabular-nums mt-1">
             {openCount}
           </p>
         </div>
         <div className="p-4 sm:p-5">
-          <p className="text-xs font-medium text-[#9FB0D0]">Evidence Files</p>
+          <p className="text-xs font-medium text-[#94A6C8]">Evidence Files</p>
           <p className="text-2xl font-semibold text-[#E6EDF7] font-mono tabular-nums mt-1">
             {totalEvidence}
           </p>
         </div>
-        <div className="p-4 sm:p-5 border-l border-[#1F2F5C] lg:border-l-0">
-          <p className="text-xs font-medium text-[#9FB0D0]">Tampered Alerts</p>
+        <div className="p-4 sm:p-5 border-l border-[#162341] lg:border-l-0">
+          <p className="text-xs font-medium text-[#94A6C8]">Tampered Alerts</p>
           <p
             className={`text-2xl font-semibold font-mono tabular-nums mt-1 ${
               totalTampered > 0 ? 'text-red-400' : 'text-[#E6EDF7]'
@@ -176,21 +176,21 @@ export function CasesView({
       {/* Search & segmented filter bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-[#9FB0D0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#94A6C8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by case number, title, or description"
             aria-label="Search cases"
-            className="w-full pl-9 pr-3 py-2 text-sm bg-[#111C3A] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/60 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/30 focus:border-[#2563EB]"
+            className="w-full pl-9 pr-3 py-2 text-sm bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/60 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30 focus:border-[#1D4ED8]"
           />
         </div>
 
         <div
           role="tablist"
           aria-label="Filter cases by status"
-          className="inline-flex items-center gap-1 p-1 bg-[#111C3A] border border-[#1F2F5C] rounded-md overflow-x-auto max-w-full"
+          className="inline-flex items-center gap-1 p-1 bg-[#0A1122] border border-[#162341] rounded-md overflow-x-auto max-w-full"
         >
           {STATUS_OPTIONS.map((option) => (
             <button
@@ -200,8 +200,8 @@ export function CasesView({
               onClick={() => setStatusFilter(option)}
               className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
                 statusFilter === option
-                  ? 'bg-[#2563EB] text-white'
-                  : 'text-[#9FB0D0] hover:text-[#E6EDF7] hover:bg-[#162449]'
+                  ? 'bg-[#1D4ED8] text-white'
+                  : 'text-[#94A6C8] hover:text-[#E6EDF7] hover:bg-[#0F1A33]'
               }`}
             >
               {option}
@@ -229,26 +229,26 @@ export function CasesView({
       )}
 
       {/* Cases Table (desktop) & Stacked Rows (mobile) */}
-      <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg overflow-hidden">
+      <div className="bg-[#0A1122] border border-[#162341] rounded-lg overflow-hidden">
         {loading ? (
-          <div className="divide-y divide-[#1F2F5C]">
+          <div className="divide-y divide-[#162341]">
             {[1, 2, 3].map((row) => (
               <div key={row} className="p-4 sm:px-5 flex items-center justify-between gap-4">
                 <div className="space-y-2 flex-1">
-                  <div className="h-4 w-48 bg-[#1F2F5C]/60 rounded animate-pulse" />
-                  <div className="h-3 w-72 max-w-full bg-[#1F2F5C]/40 rounded animate-pulse" />
+                  <div className="h-4 w-48 bg-[#162341]/60 rounded animate-pulse" />
+                  <div className="h-3 w-72 max-w-full bg-[#162341]/40 rounded animate-pulse" />
                 </div>
-                <div className="h-4 w-20 bg-[#1F2F5C]/50 rounded animate-pulse" />
+                <div className="h-4 w-20 bg-[#162341]/50 rounded animate-pulse" />
               </div>
             ))}
           </div>
         ) : filteredCases.length === 0 ? (
           <div className="px-6 py-14 text-center">
-            <FolderOpen className="w-8 h-8 text-[#9FB0D0]/50 mx-auto mb-3" strokeWidth={1.5} />
+            <FolderOpen className="w-8 h-8 text-[#94A6C8]/50 mx-auto mb-3" strokeWidth={1.5} />
             <p className="text-sm font-semibold text-[#E6EDF7]">
               {cases.length === 0 ? 'No cases recorded yet' : 'No matching cases found'}
             </p>
-            <p className="text-xs text-[#9FB0D0] mt-1 max-w-sm mx-auto">
+            <p className="text-xs text-[#94A6C8] mt-1 max-w-sm mx-auto">
               {cases.length === 0
                 ? 'Create your first investigation case to begin uploading and hashing digital evidence.'
                 : 'Try adjusting your search query or switching the status filter.'}
@@ -256,7 +256,7 @@ export function CasesView({
             {cases.length === 0 && (
               <button
                 onClick={openModal}
-                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Create First Case</span>
@@ -269,7 +269,7 @@ export function CasesView({
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#1F2F5C] bg-[#0A1128]/50 text-xs font-medium text-[#9FB0D0]">
+                  <tr className="border-b border-[#162341] bg-[#050914]/50 text-xs font-medium text-[#94A6C8]">
                     <th className="py-3 px-5">Case Number</th>
                     <th className="py-3 px-4">Title</th>
                     <th className="py-3 px-4">Status</th>
@@ -278,26 +278,26 @@ export function CasesView({
                     <th className="py-3 px-5 w-10"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1F2F5C] text-sm">
+                <tbody className="divide-y divide-[#162341] text-sm">
                   {filteredCases.map((c) => (
                     <tr
                       key={c.id}
                       onClick={() => onSelectCase(c.id)}
-                      className="hover:bg-[#162449] cursor-pointer transition-colors"
+                      className="hover:bg-[#0F1A33] cursor-pointer transition-colors"
                     >
                       <td className="py-3.5 px-5 font-mono text-xs font-medium text-[#E6EDF7] tabular-nums whitespace-nowrap">
                         {c.caseNumber}
                       </td>
                       <td className="py-3.5 px-4">
                         <p className="font-medium text-[#E6EDF7] line-clamp-1">{c.title}</p>
-                        <p className="text-xs text-[#9FB0D0] line-clamp-1 mt-0.5">
+                        <p className="text-xs text-[#94A6C8] line-clamp-1 mt-0.5">
                           {c.description}
                         </p>
                       </td>
                       <td className="py-3.5 px-4 text-xs whitespace-nowrap">
                         <span className={statusTextClass(c.status)}>{c.status}</span>
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-xs text-[#9FB0D0] tabular-nums whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-mono text-xs text-[#94A6C8] tabular-nums whitespace-nowrap">
                         {c.incidentDate}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-xs text-[#E6EDF7] tabular-nums text-right whitespace-nowrap">
@@ -309,7 +309,7 @@ export function CasesView({
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-5 text-right text-[#9FB0D0]">
+                      <td className="py-3.5 px-5 text-right text-[#94A6C8]">
                         <ChevronRight className="w-4 h-4 inline" />
                       </td>
                     </tr>
@@ -319,15 +319,15 @@ export function CasesView({
             </div>
 
             {/* Mobile Stacked List */}
-            <div className="md:hidden divide-y divide-[#1F2F5C]">
+            <div className="md:hidden divide-y divide-[#162341]">
               {filteredCases.map((c) => (
                 <button
                   key={c.id}
                   onClick={() => onSelectCase(c.id)}
-                  className="w-full text-left p-4 hover:bg-[#162449] transition-colors flex items-start justify-between gap-3"
+                  className="w-full text-left p-4 hover:bg-[#0F1A33] transition-colors flex items-start justify-between gap-3"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 text-xs text-[#9FB0D0]">
+                    <div className="flex items-center gap-2 text-xs text-[#94A6C8]">
                       <span className="font-mono font-medium text-[#E6EDF7] tabular-nums">
                         {c.caseNumber}
                       </span>
@@ -335,7 +335,7 @@ export function CasesView({
                       <span className={statusTextClass(c.status)}>{c.status}</span>
                     </div>
                     <p className="text-sm font-semibold text-[#E6EDF7] mt-1 truncate">{c.title}</p>
-                    <p className="text-xs text-[#9FB0D0] mt-1">
+                    <p className="text-xs text-[#94A6C8] mt-1">
                       <span className="font-mono tabular-nums">{c.incidentDate}</span>
                       <span aria-hidden="true" className="mx-1.5">·</span>
                       <span className="font-mono tabular-nums">
@@ -351,7 +351,7 @@ export function CasesView({
                       )}
                     </p>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#9FB0D0] mt-1 shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-[#94A6C8] mt-1 shrink-0" />
                 </button>
               ))}
             </div>
@@ -362,20 +362,20 @@ export function CasesView({
       {/* Create Case Modal */}
       {showCreateModal && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A1128]/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#050914]/75 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-case-heading"
         >
-          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#1F2F5C]">
+          <div className="bg-[#0A1122] border border-[#162341] rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#162341]">
               <h2 id="create-case-heading" className="text-base font-semibold text-[#E6EDF7]">
                 Create New Case
               </h2>
               <button
                 onClick={() => setShowCreateModal(false)}
                 aria-label="Close modal"
-                className="p-1.5 text-[#9FB0D0] hover:text-[#E6EDF7] rounded-md hover:bg-[#162449]"
+                className="p-1.5 text-[#94A6C8] hover:text-[#E6EDF7] rounded-md hover:bg-[#0F1A33]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -386,7 +386,7 @@ export function CasesView({
                 <div>
                   <label
                     htmlFor="caseNumber"
-                    className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                    className="block text-xs font-medium text-[#94A6C8] mb-1.5"
                   >
                     Case Number
                   </label>
@@ -398,13 +398,13 @@ export function CasesView({
                     value={caseNumber}
                     onChange={(e) => setCaseNumber(e.target.value)}
                     placeholder="FC-2026-001"
-                    className="w-full px-3 py-2 text-sm font-mono bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB]"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="incidentDate"
-                    className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                    className="block text-xs font-medium text-[#94A6C8] mb-1.5"
                   >
                     Incident Date
                   </label>
@@ -414,7 +414,7 @@ export function CasesView({
                     required
                     value={incidentDate}
                     onChange={(e) => setIncidentDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB]"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8]"
                   />
                 </div>
               </div>
@@ -422,7 +422,7 @@ export function CasesView({
               <div>
                 <label
                   htmlFor="caseTitle"
-                  className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                  className="block text-xs font-medium text-[#94A6C8] mb-1.5"
                 >
                   Title
                 </label>
@@ -434,14 +434,14 @@ export function CasesView({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Unauthorized SSH access investigation"
-                  className="w-full px-3 py-2 text-sm bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB]"
+                  className="w-full px-3 py-2 text-sm bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8]"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="caseStatus"
-                  className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                  className="block text-xs font-medium text-[#94A6C8] mb-1.5"
                 >
                   Status
                 </label>
@@ -449,7 +449,7 @@ export function CasesView({
                   id="caseStatus"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as CaseStatus)}
-                  className="w-full px-3 py-2 text-sm bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB]"
+                  className="w-full px-3 py-2 text-sm bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8]"
                 >
                   <option value="Open">Open</option>
                   <option value="Under Review">Under Review</option>
@@ -460,7 +460,7 @@ export function CasesView({
               <div>
                 <label
                   htmlFor="caseDescription"
-                  className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                  className="block text-xs font-medium text-[#94A6C8] mb-1.5"
                 >
                   Description
                 </label>
@@ -472,7 +472,7 @@ export function CasesView({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Summarize the incident scope, source systems, and evidence expected."
-                  className="w-full px-3 py-2 text-sm bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB] resize-y"
+                  className="w-full px-3 py-2 text-sm bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8] resize-y"
                 />
               </div>
 
@@ -490,14 +490,14 @@ export function CasesView({
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 text-sm font-medium text-[#9FB0D0] hover:text-[#E6EDF7] hover:bg-[#162449] rounded-md transition-colors whitespace-nowrap"
+                  className="px-4 py-2 text-sm font-medium text-[#94A6C8] hover:text-[#E6EDF7] hover:bg-[#0F1A33] rounded-md transition-colors whitespace-nowrap"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creating}
-                  className="px-4 py-2 text-sm font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] rounded-md transition-colors whitespace-nowrap"
+                  className="px-4 py-2 text-sm font-medium text-white bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341] disabled:text-[#94A6C8] rounded-md transition-colors whitespace-nowrap"
                 >
                   {creating ? 'Creating...' : 'Create Case'}
                 </button>

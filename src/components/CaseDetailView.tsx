@@ -501,10 +501,10 @@ export function CaseDetailView({
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="h-6 w-32 bg-[#1F2F5C]/50 rounded animate-pulse" />
-        <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg p-6 space-y-3">
-          <div className="h-7 w-72 max-w-full bg-[#1F2F5C]/60 rounded animate-pulse" />
-          <div className="h-4 w-96 max-w-full bg-[#1F2F5C]/40 rounded animate-pulse" />
+        <div className="h-6 w-32 bg-[#162341]/50 rounded animate-pulse" />
+        <div className="bg-[#0A1122] border border-[#162341] rounded-lg p-6 space-y-3">
+          <div className="h-7 w-72 max-w-full bg-[#162341]/60 rounded animate-pulse" />
+          <div className="h-4 w-96 max-w-full bg-[#162341]/40 rounded animate-pulse" />
         </div>
       </div>
     );
@@ -515,7 +515,7 @@ export function CaseDetailView({
       <div className="space-y-4">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#9FB0D0] hover:text-[#E6EDF7]"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#94A6C8] hover:text-[#E6EDF7]"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Cases</span>
@@ -532,17 +532,17 @@ export function CaseDetailView({
     <div className="space-y-6">
       <button
         onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#9FB0D0] hover:text-[#E6EDF7] transition-colors"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#94A6C8] hover:text-[#E6EDF7] transition-colors"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>Back to Cases</span>
       </button>
 
       {/* Case summary header */}
-      <section className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg p-5 sm:p-6">
+      <section className="bg-[#0A1122] border border-[#162341] rounded-lg p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#9FB0D0]">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#94A6C8]">
               <span className="font-mono font-semibold text-[#E6EDF7] tabular-nums">
                 {caseItem.caseNumber}
               </span>
@@ -553,7 +553,7 @@ export function CaseDetailView({
                     ? 'text-emerald-400 font-medium'
                     : caseItem.status === 'Under Review'
                       ? 'text-amber-400 font-medium'
-                      : 'text-[#9FB0D0] font-medium'
+                      : 'text-[#94A6C8] font-medium'
                 }
               >
                 {caseItem.status}
@@ -570,7 +570,7 @@ export function CaseDetailView({
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#E6EDF7] mt-2">
               {caseItem.title}
             </h1>
-            <p className="text-sm text-[#9FB0D0] leading-relaxed mt-2 max-w-3xl whitespace-pre-wrap">
+            <p className="text-sm text-[#94A6C8] leading-relaxed mt-2 max-w-3xl whitespace-pre-wrap">
               {caseItem.description}
             </p>
           </div>
@@ -579,7 +579,7 @@ export function CaseDetailView({
             type="button"
             onClick={handleGenerateReport}
             disabled={generatingReport}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] disabled:cursor-not-allowed text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 self-start"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341] disabled:text-[#94A6C8] disabled:cursor-not-allowed text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 self-start"
           >
             <FileDown className="w-4 h-4" />
             <span>{generatingReport ? 'Signing PDF...' : 'Generate report'}</span>
@@ -588,11 +588,11 @@ export function CaseDetailView({
       </section>
 
       {/* Evidence Upload Panel */}
-      <section className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg p-5 sm:p-6">
+      <section className="bg-[#0A1122] border border-[#162341] rounded-lg p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
             <h2 className="text-base font-semibold text-[#E6EDF7]">Upload Evidence</h2>
-            <p className="text-xs text-[#9FB0D0] mt-0.5">
+            <p className="text-xs text-[#94A6C8] mt-0.5">
               Maximum file size: <span className="font-mono font-medium text-[#E6EDF7]">500 KB</span>. Files are
               hashed with SHA-256 and encrypted with AES-256-GCM (random IV) on the server before storage.
             </p>
@@ -605,12 +605,12 @@ export function CaseDetailView({
             type="file"
             onChange={handleFileChange}
             aria-label="Choose evidence file"
-            className="flex-1 text-sm text-[#9FB0D0] file:mr-3 file:py-2 file:px-3.5 file:rounded-md file:border file:border-[#1F2F5C] file:text-xs file:font-medium file:bg-[#162449] file:text-[#E6EDF7] hover:file:bg-[#1F2F5C] border border-[#1F2F5C] rounded-md p-1.5 bg-[#0A1128]"
+            className="flex-1 text-sm text-[#94A6C8] file:mr-3 file:py-2 file:px-3.5 file:rounded-md file:border file:border-[#162341] file:text-xs file:font-medium file:bg-[#0F1A33] file:text-[#E6EDF7] hover:file:bg-[#162341] border border-[#162341] rounded-md p-1.5 bg-[#070D1B]"
           />
           <button
             type="submit"
             disabled={!selectedFile || uploading}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] disabled:cursor-not-allowed text-white text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341] disabled:text-[#94A6C8] disabled:cursor-not-allowed text-white text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0"
           >
             <Upload className="w-4 h-4" />
             <span>{uploading ? 'Uploading...' : 'Upload & Hash'}</span>
@@ -618,7 +618,7 @@ export function CaseDetailView({
         </form>
 
         {selectedFile && (
-          <p className="text-xs text-[#9FB0D0] mt-2.5">
+          <p className="text-xs text-[#94A6C8] mt-2.5">
             Ready to upload: <span className="font-medium text-[#E6EDF7]">{selectedFile.name}</span>{' '}
             <span className="font-mono tabular-nums">({formatBytes(selectedFile.size)})</span>
           </p>
@@ -660,11 +660,11 @@ export function CaseDetailView({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <h2 className="text-base font-semibold text-[#E6EDF7]">
             Stored Evidence{' '}
-            <span className="font-mono text-sm font-normal text-[#9FB0D0] tabular-nums ml-1">
+            <span className="font-mono text-sm font-normal text-[#94A6C8] tabular-nums ml-1">
               ({evidence.length})
             </span>
           </h2>
-          <p className="text-xs text-[#9FB0D0]">
+          <p className="text-xs text-[#94A6C8]">
             {user.role === 'admin'
               ? 'Admins review access requests and cannot request, open, or download evidence.'
               : 'Opening, viewing metadata, or downloading requires admin approval (expires after 15 minutes).'}
@@ -672,15 +672,15 @@ export function CaseDetailView({
         </div>
 
         {evidence.length === 0 ? (
-          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg px-6 py-12 text-center">
-            <FileText className="w-7 h-7 text-[#9FB0D0]/50 mx-auto mb-2.5" strokeWidth={1.5} />
+          <div className="bg-[#0A1122] border border-[#162341] rounded-lg px-6 py-12 text-center">
+            <FileText className="w-7 h-7 text-[#94A6C8]/50 mx-auto mb-2.5" strokeWidth={1.5} />
             <p className="text-sm font-semibold text-[#E6EDF7]">No evidence uploaded yet</p>
-            <p className="text-xs text-[#9FB0D0] mt-1">
+            <p className="text-xs text-[#94A6C8] mt-1">
               Upload a file above to compute and record its baseline SHA-256 fingerprint.
             </p>
           </div>
         ) : (
-          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg divide-y divide-[#1F2F5C]">
+          <div className="bg-[#0A1122] border border-[#162341] rounded-lg divide-y divide-[#162341]">
             {evidence.map((item) => {
               const latestResult = verifyResults[item.id];
               const displayStatus = latestResult?.status ?? item.lastVerifyStatus;
@@ -709,7 +709,7 @@ export function CaseDetailView({
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#9FB0D0]">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#94A6C8]">
                         <span className="font-mono tabular-nums">{formatBytes(item.sizeBytes)}</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono">{item.mimeType}</span>
@@ -754,7 +754,7 @@ export function CaseDetailView({
                             </span>
                           )}
                           {liveAccess.status === 'EXPIRED' && (
-                            <span className="text-[#9FB0D0]">
+                            <span className="text-[#94A6C8]">
                               Previous 15-minute access approval expired — request again to open or
                               download
                             </span>
@@ -768,7 +768,7 @@ export function CaseDetailView({
                       <button
                         onClick={() => handleVerify(item)}
                         disabled={isVerifying}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341] disabled:text-[#94A6C8] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap"
                       >
                         <ShieldCheck className="w-3.5 h-3.5" />
                         <span>{isVerifying ? 'Checking...' : 'Verify integrity'}</span>
@@ -780,7 +780,7 @@ export function CaseDetailView({
                             <button
                               onClick={() => handleOpenPreview(item)}
                               disabled={openingId === item.id}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-emerald-300 border border-emerald-500/40 text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#050914] hover:bg-[#0F1A33] text-emerald-300 border border-emerald-500/40 text-xs font-medium rounded-md transition-colors whitespace-nowrap"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>{openingId === item.id ? 'Opening...' : 'Open'}</span>
@@ -789,7 +789,7 @@ export function CaseDetailView({
                             <button
                               onClick={() => handleOpenMetadata(item)}
                               disabled={metadataLoadingId === item.id}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#050914] hover:bg-[#0F1A33] text-[#E6EDF7] border border-[#162341] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
                             >
                               <FileSearch className="w-3.5 h-3.5" />
                               <span>
@@ -799,7 +799,7 @@ export function CaseDetailView({
 
                             <button
                               onClick={() => handleDownload(item)}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#050914] hover:bg-[#0F1A33] text-[#E6EDF7] border border-[#162341] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
                             >
                               <Download className="w-3.5 h-3.5" />
                               <span>Download</span>
@@ -813,7 +813,7 @@ export function CaseDetailView({
                               setRequestAccessItem(item);
                             }}
                             disabled={liveAccess.status === 'PENDING'}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] disabled:opacity-60 disabled:cursor-not-allowed text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#050914] hover:bg-[#0F1A33] disabled:opacity-60 disabled:cursor-not-allowed text-[#E6EDF7] border border-[#162341] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
                           >
                             <Lock className="w-3.5 h-3.5 text-amber-400" />
                             <span>
@@ -841,13 +841,13 @@ export function CaseDetailView({
                   {/* Recorded SHA-256 Digest */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-[#9FB0D0]">
+                      <span className="text-xs font-medium text-[#94A6C8]">
                         Recorded SHA-256 Hash
                       </span>
                       <button
                         type="button"
                         onClick={() => handleCopyHash(item.id, item.sha256Hash)}
-                        className="inline-flex items-center gap-1 text-xs text-[#9FB0D0] hover:text-[#E6EDF7] whitespace-nowrap"
+                        className="inline-flex items-center gap-1 text-xs text-[#94A6C8] hover:text-[#E6EDF7] whitespace-nowrap"
                       >
                         {copiedId === item.id ? (
                           <>
@@ -862,7 +862,7 @@ export function CaseDetailView({
                         )}
                       </button>
                     </div>
-                    <p className="font-mono text-xs text-[#E6EDF7] bg-[#0A1128] border border-[#1F2F5C] rounded px-3 py-2 break-all">
+                    <p className="font-mono text-xs text-[#E6EDF7] bg-[#050914] border border-[#162341] rounded px-3 py-2 break-all">
                       {item.sha256Hash}
                     </p>
                   </div>
@@ -911,7 +911,7 @@ export function CaseDetailView({
                   )}
 
                   {!latestResult && item.lastVerifiedAt && (
-                    <p className="text-xs text-[#9FB0D0]">
+                    <p className="text-xs text-[#94A6C8]">
                       Last verified{' '}
                       <span className="font-mono tabular-nums">
                         {formatTimestamp(item.lastVerifiedAt)}
@@ -940,13 +940,13 @@ export function CaseDetailView({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-[#E6EDF7] inline-flex items-center gap-2">
-              <History className="w-4 h-4 text-[#9FB0D0]" />
+              <History className="w-4 h-4 text-[#94A6C8]" />
               <span>Case Timeline</span>
-              <span className="font-mono text-sm font-normal text-[#9FB0D0] tabular-nums">
+              <span className="font-mono text-sm font-normal text-[#94A6C8] tabular-nums">
                 ({timelineEvents.length})
               </span>
             </h2>
-            <p className="text-xs text-[#9FB0D0] mt-0.5">
+            <p className="text-xs text-[#94A6C8] mt-0.5">
               Chronological record from the append-only audit log (oldest to newest).
             </p>
           </div>
@@ -954,7 +954,7 @@ export function CaseDetailView({
             type="button"
             onClick={loadTimeline}
             disabled={timelineLoading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#111C3A] hover:bg-[#162449] disabled:opacity-60 text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0A1122] hover:bg-[#0F1A33] disabled:opacity-60 text-[#E6EDF7] border border-[#162341] text-xs font-medium rounded-md transition-colors whitespace-nowrap self-start sm:self-auto"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${timelineLoading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -970,20 +970,20 @@ export function CaseDetailView({
             <span>{timelineError}</span>
           </div>
         ) : timelineLoading && timelineEvents.length === 0 ? (
-          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg p-5 space-y-3">
-            <div className="h-4 w-48 bg-[#1F2F5C]/60 rounded animate-pulse" />
-            <div className="h-4 w-80 max-w-full bg-[#1F2F5C]/40 rounded animate-pulse" />
+          <div className="bg-[#0A1122] border border-[#162341] rounded-lg p-5 space-y-3">
+            <div className="h-4 w-48 bg-[#162341]/60 rounded animate-pulse" />
+            <div className="h-4 w-80 max-w-full bg-[#162341]/40 rounded animate-pulse" />
           </div>
         ) : timelineEvents.length === 0 ? (
-          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg px-6 py-10 text-center">
-            <History className="w-6 h-6 text-[#9FB0D0]/50 mx-auto mb-2" strokeWidth={1.5} />
+          <div className="bg-[#0A1122] border border-[#162341] rounded-lg px-6 py-10 text-center">
+            <History className="w-6 h-6 text-[#94A6C8]/50 mx-auto mb-2" strokeWidth={1.5} />
             <p className="text-sm font-medium text-[#E6EDF7]">No timeline events recorded yet</p>
-            <p className="text-xs text-[#9FB0D0] mt-1">
+            <p className="text-xs text-[#94A6C8] mt-1">
               Events for this case will appear here automatically in time order.
             </p>
           </div>
         ) : (
-          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg divide-y divide-[#1F2F5C]">
+          <div className="bg-[#0A1122] border border-[#162341] rounded-lg divide-y divide-[#162341]">
             {timelineEvents.map((ev) => (
               <div
                 key={ev.id}
@@ -991,22 +991,22 @@ export function CaseDetailView({
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                    <span className="font-mono text-[#9FB0D0] tabular-nums">#{ev.seq}</span>
-                    <span aria-hidden="true" className="text-[#9FB0D0]">
+                    <span className="font-mono text-[#94A6C8] tabular-nums">#{ev.seq}</span>
+                    <span aria-hidden="true" className="text-[#94A6C8]">
                       ·
                     </span>
                     <span className={timelineActionClass(ev.action)}>
                       {TIMELINE_ACTION_LABELS[ev.action] || ev.action}
                     </span>
-                    <span aria-hidden="true" className="text-[#9FB0D0]">
+                    <span aria-hidden="true" className="text-[#94A6C8]">
                       ·
                     </span>
-                    <span className="font-mono text-[#9FB0D0] break-all">{ev.targetId}</span>
+                    <span className="font-mono text-[#94A6C8] break-all">{ev.targetId}</span>
                   </div>
                   <p className="text-xs text-[#E6EDF7]/90 leading-relaxed break-words">
                     {ev.details}
                   </p>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#9FB0D0]">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#94A6C8]">
                     <span>
                       By <span className="text-[#E6EDF7] font-medium">{ev.actorUsername}</span> (
                       {ev.actorRole})
@@ -1019,7 +1019,7 @@ export function CaseDetailView({
                 </div>
                 <time
                   dateTime={ev.timestamp}
-                  className="font-mono text-[11px] text-[#9FB0D0] tabular-nums whitespace-nowrap shrink-0"
+                  className="font-mono text-[11px] text-[#94A6C8] tabular-nums whitespace-nowrap shrink-0"
                 >
                   {formatTimestamp(ev.timestamp)}
                 </time>
@@ -1032,20 +1032,20 @@ export function CaseDetailView({
       {/* Request Access Modal */}
       {requestAccessItem && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A1128]/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#050914]/75 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="request-access-title"
         >
           <form
             onSubmit={handleSubmitAccessRequest}
-            className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg w-full max-w-md p-6 space-y-4"
+            className="bg-[#0A1122] border border-[#162341] rounded-lg w-full max-w-md p-6 space-y-4"
           >
             <div>
               <h3 id="request-access-title" className="text-base font-semibold text-[#E6EDF7]">
                 Request Evidence Access
               </h3>
-              <p className="text-xs text-[#9FB0D0] mt-1.5 leading-relaxed">
+              <p className="text-xs text-[#94A6C8] mt-1.5 leading-relaxed">
                 An administrator must approve access to{' '}
                 <span className="font-semibold text-[#E6EDF7]">{requestAccessItem.fileName}</span>.
                 Once approved, you can open, view metadata, or download it for 15 minutes.
@@ -1055,7 +1055,7 @@ export function CaseDetailView({
             <div>
               <label
                 htmlFor="accessReason"
-                className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                className="block text-xs font-medium text-[#94A6C8] mb-1.5"
               >
                 Reason for access
               </label>
@@ -1068,7 +1068,7 @@ export function CaseDetailView({
                 value={requestReason}
                 onChange={(e) => setRequestReason(e.target.value)}
                 placeholder="Explain why you need to open or download this evidence file."
-                className="w-full px-3 py-2 text-xs bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB] resize-y"
+                className="w-full px-3 py-2 text-xs bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8] resize-y"
               />
             </div>
 
@@ -1086,14 +1086,14 @@ export function CaseDetailView({
               <button
                 type="button"
                 onClick={() => setRequestAccessItem(null)}
-                className="px-4 py-2 text-xs font-medium text-[#9FB0D0] hover:text-[#E6EDF7] hover:bg-[#162449] rounded-md transition-colors"
+                className="px-4 py-2 text-xs font-medium text-[#94A6C8] hover:text-[#E6EDF7] hover:bg-[#0F1A33] rounded-md transition-colors"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={requestSubmitting || requestReason.trim().length < 5}
-                className="px-4 py-2 text-xs font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] rounded-md transition-colors"
+                className="px-4 py-2 text-xs font-medium text-white bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341] disabled:text-[#94A6C8] rounded-md transition-colors"
               >
                 {requestSubmitting ? 'Submitting...' : 'Submit Request'}
               </button>
@@ -1105,13 +1105,13 @@ export function CaseDetailView({
       {/* Safe Plain-Text Preview Modal */}
       {previewData && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A1128]/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#050914]/80 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="preview-modal-title"
         >
-          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#1F2F5C] flex items-center justify-between gap-4">
+          <div className="bg-[#0A1122] border border-[#162341] rounded-lg w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#162341] flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <h3
                   id="preview-modal-title"
@@ -1119,7 +1119,7 @@ export function CaseDetailView({
                 >
                   {previewData.fileName}
                 </h3>
-                <p className="text-xs text-[#9FB0D0] mt-0.5">
+                <p className="text-xs text-[#94A6C8] mt-0.5">
                   <span className="font-mono">{formatBytes(previewData.sizeBytes)}</span>
                   {' · '}
                   <span className="font-mono">{previewData.mimeType}</span>
@@ -1133,7 +1133,7 @@ export function CaseDetailView({
                 type="button"
                 onClick={() => setPreviewData(null)}
                 aria-label="Close preview"
-                className="p-1.5 text-[#9FB0D0] hover:text-[#E6EDF7] rounded-md hover:bg-[#162449]"
+                className="p-1.5 text-[#94A6C8] hover:text-[#E6EDF7] rounded-md hover:bg-[#0F1A33]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1141,11 +1141,11 @@ export function CaseDetailView({
 
             <div className="p-5 overflow-auto flex-1">
               {previewData.isText && previewData.previewText !== null ? (
-                <pre className="font-mono text-xs text-[#E6EDF7] bg-[#0A1128] border border-[#1F2F5C] rounded-md p-4 whitespace-pre-wrap break-words leading-relaxed">
+                <pre className="font-mono text-xs text-[#E6EDF7] bg-[#050914] border border-[#162341] rounded-md p-4 whitespace-pre-wrap break-words leading-relaxed">
                   {previewData.previewText}
                 </pre>
               ) : (
-                <p className="text-sm text-[#9FB0D0]">
+                <p className="text-sm text-[#94A6C8]">
                   Inline text preview is not available for this binary file type ({previewData.mimeType}).
                   Use the Download button while your 15-minute approval is active.
                 </p>
@@ -1158,13 +1158,13 @@ export function CaseDetailView({
       {/* Phase 4: Metadata & EXIF Modal */}
       {metadataModal && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A1128]/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#050914]/80 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="metadata-modal-title"
         >
-          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#1F2F5C] flex items-center justify-between gap-4">
+          <div className="bg-[#0A1122] border border-[#162341] rounded-lg w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#162341] flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <h3
                   id="metadata-modal-title"
@@ -1172,7 +1172,7 @@ export function CaseDetailView({
                 >
                   Metadata &amp; EXIF — {metadataModal.metadata.fileName}
                 </h3>
-                <p className="text-xs text-[#9FB0D0] mt-0.5">
+                <p className="text-xs text-[#94A6C8] mt-0.5">
                   Approval expires{' '}
                   <span className="font-mono tabular-nums">
                     {formatTimestamp(metadataModal.expiresAt)}
@@ -1183,7 +1183,7 @@ export function CaseDetailView({
                 type="button"
                 onClick={() => setMetadataModal(null)}
                 aria-label="Close metadata dialog"
-                className="p-1.5 text-[#9FB0D0] hover:text-[#E6EDF7] rounded-md hover:bg-[#162449]"
+                className="p-1.5 text-[#94A6C8] hover:text-[#E6EDF7] rounded-md hover:bg-[#0F1A33]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1193,35 +1193,35 @@ export function CaseDetailView({
               {/* File Summary */}
               <div className="space-y-2">
                 <h4 className="text-xs font-semibold text-[#E6EDF7]">File Summary</h4>
-                <div className="bg-[#0A1128] border border-[#1F2F5C] rounded-md divide-y divide-[#1F2F5C]">
+                <div className="bg-[#050914] border border-[#162341] rounded-md divide-y divide-[#162341]">
                   <div className="px-3.5 py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                    <span className="text-[#9FB0D0]">File Name</span>
+                    <span className="text-[#94A6C8]">File Name</span>
                     <span className="font-mono text-[#E6EDF7] break-all sm:text-right">
                       {metadataModal.metadata.fileName}
                     </span>
                   </div>
                   <div className="px-3.5 py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                    <span className="text-[#9FB0D0]">Extension / MIME</span>
+                    <span className="text-[#94A6C8]">Extension / MIME</span>
                     <span className="font-mono text-[#E6EDF7] sm:text-right">
                       {metadataModal.metadata.extension || 'none'} ·{' '}
                       {metadataModal.metadata.mimeType}
                     </span>
                   </div>
                   <div className="px-3.5 py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                    <span className="text-[#9FB0D0]">Detected Signature</span>
+                    <span className="text-[#94A6C8]">Detected Signature</span>
                     <span className="font-mono text-[#E6EDF7] sm:text-right">
                       {metadataModal.metadata.detectedSignature}
                     </span>
                   </div>
                   <div className="px-3.5 py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                    <span className="text-[#9FB0D0]">Size</span>
+                    <span className="text-[#94A6C8]">Size</span>
                     <span className="font-mono text-[#E6EDF7] tabular-nums sm:text-right">
                       {formatBytes(metadataModal.metadata.sizeBytes)} (
                       {metadataModal.metadata.sizeBytes.toLocaleString()} bytes)
                     </span>
                   </div>
                   <div className="px-3.5 py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                    <span className="text-[#9FB0D0]">Storage Protection</span>
+                    <span className="text-[#94A6C8]">Storage Protection</span>
                     <span
                       className={`sm:text-right font-medium ${
                         metadataModal.metadata.isEncrypted ? 'text-emerald-400' : 'text-amber-400'
@@ -1233,7 +1233,7 @@ export function CaseDetailView({
                     </span>
                   </div>
                   <div className="px-3.5 py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                    <span className="text-[#9FB0D0]">Uploaded By</span>
+                    <span className="text-[#94A6C8]">Uploaded By</span>
                     <span className="text-[#E6EDF7] sm:text-right">
                       {metadataModal.metadata.uploadedByName} (
                       {metadataModal.metadata.uploadedByUsername}) ·{' '}
@@ -1243,7 +1243,7 @@ export function CaseDetailView({
                     </span>
                   </div>
                   <div className="px-3.5 py-2 space-y-1">
-                    <span className="text-[#9FB0D0] block">Recorded SHA-256</span>
+                    <span className="text-[#94A6C8] block">Recorded SHA-256</span>
                     <span className="font-mono text-[#E6EDF7] break-all block">
                       {metadataModal.metadata.sha256Hash}
                     </span>
@@ -1255,21 +1255,21 @@ export function CaseDetailView({
               {metadataModal.metadata.textStats && (
                 <div className="space-y-2">
                   <h4 className="text-xs font-semibold text-[#E6EDF7]">Text Statistics</h4>
-                  <div className="bg-[#0A1128] border border-[#1F2F5C] rounded-md grid grid-cols-3 divide-x divide-[#1F2F5C]">
+                  <div className="bg-[#050914] border border-[#162341] rounded-md grid grid-cols-3 divide-x divide-[#162341]">
                     <div className="p-3">
-                      <p className="text-[#9FB0D0]">Lines</p>
+                      <p className="text-[#94A6C8]">Lines</p>
                       <p className="font-mono text-sm font-semibold text-[#E6EDF7] tabular-nums mt-0.5">
                         {metadataModal.metadata.textStats.lineCount.toLocaleString()}
                       </p>
                     </div>
                     <div className="p-3">
-                      <p className="text-[#9FB0D0]">Words</p>
+                      <p className="text-[#94A6C8]">Words</p>
                       <p className="font-mono text-sm font-semibold text-[#E6EDF7] tabular-nums mt-0.5">
                         {metadataModal.metadata.textStats.wordCount.toLocaleString()}
                       </p>
                     </div>
                     <div className="p-3">
-                      <p className="text-[#9FB0D0]">Characters</p>
+                      <p className="text-[#94A6C8]">Characters</p>
                       <p className="font-mono text-sm font-semibold text-[#E6EDF7] tabular-nums mt-0.5">
                         {metadataModal.metadata.textStats.charCount.toLocaleString()}
                       </p>
@@ -1282,15 +1282,15 @@ export function CaseDetailView({
               {metadataModal.metadata.imageInfo && (
                 <div className="space-y-2">
                   <h4 className="text-xs font-semibold text-[#E6EDF7]">Image Properties</h4>
-                  <div className="bg-[#0A1128] border border-[#1F2F5C] rounded-md divide-y divide-[#1F2F5C]">
+                  <div className="bg-[#050914] border border-[#162341] rounded-md divide-y divide-[#162341]">
                     <div className="px-3.5 py-2 flex justify-between gap-4">
-                      <span className="text-[#9FB0D0]">Format</span>
+                      <span className="text-[#94A6C8]">Format</span>
                       <span className="font-mono text-[#E6EDF7]">
                         {metadataModal.metadata.imageInfo.format}
                       </span>
                     </div>
                     <div className="px-3.5 py-2 flex justify-between gap-4">
-                      <span className="text-[#9FB0D0]">Dimensions</span>
+                      <span className="text-[#94A6C8]">Dimensions</span>
                       <span className="font-mono text-[#E6EDF7] tabular-nums">
                         {metadataModal.metadata.imageInfo.width !== null &&
                         metadataModal.metadata.imageInfo.height !== null
@@ -1309,22 +1309,22 @@ export function CaseDetailView({
                     <MapPin className="w-3.5 h-3.5 text-amber-400" />
                     <span>Embedded GPS Coordinates</span>
                   </h4>
-                  <div className="bg-[#0A1128] border border-[#1F2F5C] rounded-md divide-y divide-[#1F2F5C]">
+                  <div className="bg-[#050914] border border-[#162341] rounded-md divide-y divide-[#162341]">
                     <div className="px-3.5 py-2 flex justify-between gap-4">
-                      <span className="text-[#9FB0D0]">Latitude</span>
+                      <span className="text-[#94A6C8]">Latitude</span>
                       <span className="font-mono text-[#E6EDF7] tabular-nums">
                         {metadataModal.metadata.gps.latitude}
                       </span>
                     </div>
                     <div className="px-3.5 py-2 flex justify-between gap-4">
-                      <span className="text-[#9FB0D0]">Longitude</span>
+                      <span className="text-[#94A6C8]">Longitude</span>
                       <span className="font-mono text-[#E6EDF7] tabular-nums">
                         {metadataModal.metadata.gps.longitude}
                       </span>
                     </div>
                     {metadataModal.metadata.gps.altitude !== null && (
                       <div className="px-3.5 py-2 flex justify-between gap-4">
-                        <span className="text-[#9FB0D0]">Altitude</span>
+                        <span className="text-[#94A6C8]">Altitude</span>
                         <span className="font-mono text-[#E6EDF7] tabular-nums">
                           {metadataModal.metadata.gps.altitude} m
                         </span>
@@ -1339,14 +1339,14 @@ export function CaseDetailView({
                 <h4 className="text-xs font-semibold text-[#E6EDF7]">EXIF Metadata</h4>
                 {metadataModal.metadata.exifPresent &&
                 metadataModal.metadata.exifFields.length > 0 ? (
-                  <div className="bg-[#0A1128] border border-[#1F2F5C] rounded-md overflow-hidden">
+                  <div className="bg-[#050914] border border-[#162341] rounded-md overflow-hidden">
                     <table className="w-full text-left border-collapse">
-                      <tbody className="divide-y divide-[#1F2F5C]">
+                      <tbody className="divide-y divide-[#162341]">
                         {metadataModal.metadata.exifFields.map((field) => (
                           <tr key={field.label}>
                             <th
                               scope="row"
-                              className="px-3.5 py-2 text-[#9FB0D0] font-medium whitespace-nowrap w-2/5 align-top"
+                              className="px-3.5 py-2 text-[#94A6C8] font-medium whitespace-nowrap w-2/5 align-top"
                             >
                               {field.label}
                             </th>
@@ -1359,7 +1359,7 @@ export function CaseDetailView({
                     </table>
                   </div>
                 ) : (
-                  <p className="text-[#9FB0D0] bg-[#0A1128] border border-[#1F2F5C] rounded-md px-3.5 py-3">
+                  <p className="text-[#94A6C8] bg-[#050914] border border-[#162341] rounded-md px-3.5 py-3">
                     No EXIF metadata embedded in this file.
                   </p>
                 )}
@@ -1372,19 +1372,19 @@ export function CaseDetailView({
       {/* Admin Tamper Simulation Confirmation Modal */}
       {confirmTamperItem && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A1128]/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#050914]/75 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="tamper-modal-title"
         >
-          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg w-full max-w-md p-6 space-y-4">
+          <div className="bg-[#0A1122] border border-[#162341] rounded-lg w-full max-w-md p-6 space-y-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
               <div>
                 <h3 id="tamper-modal-title" className="text-base font-semibold text-[#E6EDF7]">
                   Simulate File Tampering?
                 </h3>
-                <p className="text-xs text-[#9FB0D0] mt-1.5 leading-relaxed">
+                <p className="text-xs text-[#94A6C8] mt-1.5 leading-relaxed">
                   This admin demo action flips 1 byte of the stored{' '}
                   {confirmTamperItem.isEncrypted ? 'encrypted ciphertext' : 'legacy file'}{' '}
                   <span className="font-semibold text-[#E6EDF7]">
@@ -1399,7 +1399,7 @@ export function CaseDetailView({
               <button
                 type="button"
                 onClick={() => setConfirmTamperItem(null)}
-                className="px-4 py-2 text-xs font-medium text-[#9FB0D0] hover:text-[#E6EDF7] hover:bg-[#162449] rounded-md transition-colors"
+                className="px-4 py-2 text-xs font-medium text-[#94A6C8] hover:text-[#E6EDF7] hover:bg-[#0F1A33] rounded-md transition-colors"
               >
                 Cancel
               </button>
@@ -1418,13 +1418,13 @@ export function CaseDetailView({
       {/* Phase 5: Signed Report Ready Modal */}
       {reportModal && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A1128]/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#050914]/80 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="report-modal-title"
         >
-          <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg w-full max-w-lg overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#1F2F5C] flex items-center justify-between gap-4">
+          <div className="bg-[#0A1122] border border-[#162341] rounded-lg w-full max-w-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#162341] flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <h3
                   id="report-modal-title"
@@ -1433,7 +1433,7 @@ export function CaseDetailView({
                   <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>Signed Report Ready</span>
                 </h3>
-                <p className="text-xs text-[#9FB0D0] mt-0.5">
+                <p className="text-xs text-[#94A6C8] mt-0.5">
                   Generated{' '}
                   <span className="font-mono tabular-nums">
                     {formatTimestamp(reportModal.generatedAt)}
@@ -1444,46 +1444,46 @@ export function CaseDetailView({
                 type="button"
                 onClick={() => setReportModal(null)}
                 aria-label="Close report dialog"
-                className="p-1.5 text-[#9FB0D0] hover:text-[#E6EDF7] rounded-md hover:bg-[#162449]"
+                className="p-1.5 text-[#94A6C8] hover:text-[#E6EDF7] rounded-md hover:bg-[#0F1A33]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 space-y-4 text-xs">
-              <p className="text-[#9FB0D0] leading-relaxed">
+              <p className="text-[#94A6C8] leading-relaxed">
                 Download both files below and keep them together. Upload them on the{' '}
                 <span className="text-[#E6EDF7] font-medium">Verify report</span> page anytime to
                 confirm the exact PDF bytes have not been altered.
               </p>
 
-              <div className="bg-[#0A1128] border border-[#1F2F5C] rounded-md divide-y divide-[#1F2F5C]">
+              <div className="bg-[#050914] border border-[#162341] rounded-md divide-y divide-[#162341]">
                 <div className="px-3.5 py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                  <span className="text-[#9FB0D0]">PDF File</span>
+                  <span className="text-[#94A6C8]">PDF File</span>
                   <span className="font-mono text-[#E6EDF7] break-all sm:text-right">
                     {reportModal.fileName}{' '}
-                    <span className="text-[#9FB0D0] tabular-nums">
+                    <span className="text-[#94A6C8] tabular-nums">
                       ({formatBytes(reportModal.pdfSizeBytes)})
                     </span>
                   </span>
                 </div>
                 <div className="px-3.5 py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                  <span className="text-[#9FB0D0]">Signature File</span>
+                  <span className="text-[#94A6C8]">Signature File</span>
                   <span className="font-mono text-[#E6EDF7] break-all sm:text-right">
                     {reportModal.sigFileName}{' '}
-                    <span className="text-[#9FB0D0] tabular-nums">
+                    <span className="text-[#94A6C8] tabular-nums">
                       ({reportModal.signatureSizeBytes} bytes · {reportModal.algorithm})
                     </span>
                   </span>
                 </div>
                 <div className="px-3.5 py-2 space-y-1">
-                  <span className="text-[#9FB0D0] block">PDF SHA-256 Digest</span>
+                  <span className="text-[#94A6C8] block">PDF SHA-256 Digest</span>
                   <span className="font-mono text-[#E6EDF7] break-all block">
                     {reportModal.pdfSha256}
                   </span>
                 </div>
                 <div className="px-3.5 py-2 space-y-1">
-                  <span className="text-[#9FB0D0] inline-flex items-center gap-1">
+                  <span className="text-[#94A6C8] inline-flex items-center gap-1">
                     <KeyRound className="w-3 h-3" />
                     <span>Ed25519 Public Key Fingerprint</span>
                   </span>
@@ -1503,7 +1503,7 @@ export function CaseDetailView({
                       'application/pdf'
                     )
                   }
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap"
                 >
                   <FileDown className="w-4 h-4" />
                   <span>Download PDF</span>
@@ -1517,7 +1517,7 @@ export function CaseDetailView({
                       'application/octet-stream'
                     )
                   }
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0A1128] hover:bg-[#162449] text-emerald-300 border border-emerald-500/40 text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#050914] hover:bg-[#0F1A33] text-emerald-300 border border-emerald-500/40 text-xs font-medium rounded-md transition-colors whitespace-nowrap"
                 >
                   <Download className="w-4 h-4" />
                   <span>Download .sig</span>

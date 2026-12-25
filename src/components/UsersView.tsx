@@ -59,7 +59,7 @@ export function UsersView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#E6EDF7]">Users</h1>
-          <p className="text-sm text-[#9FB0D0] mt-1">
+          <p className="text-sm text-[#94A6C8] mt-1">
             Review registered officer accounts. Pending accounts cannot sign in until activated by
             an administrator.
           </p>
@@ -68,7 +68,7 @@ export function UsersView({
         <button
           onClick={onRefresh}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#111C3A] hover:bg-[#162449] border border-[#1F2F5C] text-[#E6EDF7] text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#0A1122] hover:bg-[#0F1A33] border border-[#162341] text-[#E6EDF7] text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
@@ -76,15 +76,15 @@ export function UsersView({
       </div>
 
       {/* Summary Metrics */}
-      <section className="grid grid-cols-3 bg-[#111C3A] border border-[#1F2F5C] rounded-lg divide-x divide-[#1F2F5C]">
+      <section className="grid grid-cols-3 bg-[#0A1122] border border-[#162341] rounded-lg divide-x divide-[#162341]">
         <div className="p-4 sm:p-5">
-          <p className="text-xs font-medium text-[#9FB0D0]">Total Users</p>
+          <p className="text-xs font-medium text-[#94A6C8]">Total Users</p>
           <p className="text-2xl font-bold font-mono text-[#E6EDF7] tabular-nums mt-1">
             {stats.total}
           </p>
         </div>
         <div className="p-4 sm:p-5">
-          <p className="text-xs font-medium text-[#9FB0D0]">Pending Activation</p>
+          <p className="text-xs font-medium text-[#94A6C8]">Pending Activation</p>
           <p
             className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
               stats.pending > 0 ? 'text-amber-400' : 'text-[#E6EDF7]'
@@ -94,7 +94,7 @@ export function UsersView({
           </p>
         </div>
         <div className="p-4 sm:p-5">
-          <p className="text-xs font-medium text-[#9FB0D0]">Active</p>
+          <p className="text-xs font-medium text-[#94A6C8]">Active</p>
           <p className="text-2xl font-bold font-mono text-emerald-400 tabular-nums mt-1">
             {stats.active}
           </p>
@@ -131,26 +131,26 @@ export function UsersView({
         </div>
       )}
 
-      <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg overflow-hidden">
+      <div className="bg-[#0A1122] border border-[#162341] rounded-lg overflow-hidden">
         {loading ? (
-          <div className="divide-y divide-[#1F2F5C]">
+          <div className="divide-y divide-[#162341]">
             {[1, 2, 3].map((r) => (
               <div key={r} className="p-5 flex items-center justify-between gap-4">
                 <div className="space-y-2 flex-1">
-                  <div className="h-4 w-52 max-w-full bg-[#1F2F5C]/50 rounded animate-pulse" />
-                  <div className="h-3 w-72 max-w-full bg-[#1F2F5C]/40 rounded animate-pulse" />
+                  <div className="h-4 w-52 max-w-full bg-[#162341]/50 rounded animate-pulse" />
+                  <div className="h-3 w-72 max-w-full bg-[#162341]/40 rounded animate-pulse" />
                 </div>
-                <div className="h-8 w-24 bg-[#1F2F5C]/40 rounded animate-pulse" />
+                <div className="h-8 w-24 bg-[#162341]/40 rounded animate-pulse" />
               </div>
             ))}
           </div>
         ) : users.length === 0 ? (
           <div className="px-6 py-14 text-center">
-            <Users className="w-8 h-8 text-[#9FB0D0]/50 mx-auto mb-3" strokeWidth={1.5} />
+            <Users className="w-8 h-8 text-[#94A6C8]/50 mx-auto mb-3" strokeWidth={1.5} />
             <p className="text-sm font-semibold text-[#E6EDF7]">No user accounts found</p>
           </div>
         ) : (
-          <div className="divide-y divide-[#1F2F5C]">
+          <div className="divide-y divide-[#162341]">
             {users.map((u) => (
               <article
                 key={u.id}
@@ -159,7 +159,7 @@ export function UsersView({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
                     <span className="font-semibold text-[#E6EDF7]">{u.displayName}</span>
-                    <span aria-hidden="true" className="text-[#1F2F5C]">
+                    <span aria-hidden="true" className="text-[#162341]">
                       ·
                     </span>
                     <span
@@ -173,7 +173,7 @@ export function UsersView({
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#9FB0D0]">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#94A6C8]">
                     <span className="font-mono text-[#E6EDF7]">{u.username}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono">{u.badgeNumber}</span>
@@ -189,7 +189,7 @@ export function UsersView({
                   </div>
 
                   {u.status === 'active' && u.activatedAt && (
-                    <p className="text-[11px] text-[#9FB0D0]">
+                    <p className="text-[11px] text-[#94A6C8]">
                       Activated{' '}
                       <span className="font-mono tabular-nums">
                         {formatTimestamp(u.activatedAt)}
@@ -204,7 +204,7 @@ export function UsersView({
                     type="button"
                     onClick={() => handleActivate(u)}
                     disabled={activatingId === u.id}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341] disabled:text-[#94A6C8] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
                   >
                     <UserCheck className="w-3.5 h-3.5" />
                     <span>{activatingId === u.id ? 'Activating...' : 'Activate'}</span>

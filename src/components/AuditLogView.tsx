@@ -100,7 +100,7 @@ export function AuditLogView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#E6EDF7]">Audit Log</h1>
-          <p className="text-sm text-[#9FB0D0] mt-1">
+          <p className="text-sm text-[#94A6C8] mt-1">
             Append-only chain of custody log. Each entry includes the previous entry's SHA-256 hash.
           </p>
         </div>
@@ -109,7 +109,7 @@ export function AuditLogView({
           <button
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#111C3A] hover:bg-[#162449] border border-[#1F2F5C] text-[#E6EDF7] text-sm font-medium rounded-md transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#0A1122] hover:bg-[#0F1A33] border border-[#162341] text-[#E6EDF7] text-sm font-medium rounded-md transition-colors whitespace-nowrap"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -118,7 +118,7 @@ export function AuditLogView({
           <button
             onClick={handleVerifyChain}
             disabled={verifying}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] text-white text-sm font-medium rounded-md transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341] disabled:text-[#94A6C8] text-white text-sm font-medium rounded-md transition-colors whitespace-nowrap"
           >
             <Link2 className="w-4 h-4" />
             <span>{verifying ? 'Verifying...' : 'Verify log chain'}</span>
@@ -174,7 +174,7 @@ export function AuditLogView({
               <p className="text-xs text-red-200/90 mt-1">{chainResult.brokenAt.reason}</p>
             </div>
           </div>
-          <div className="grid grid-cols-1 gap-1.5 font-mono text-[11px] bg-[#0A1128] border border-red-500/40 rounded p-3 break-all">
+          <div className="grid grid-cols-1 gap-1.5 font-mono text-[11px] bg-[#050914] border border-red-500/40 rounded p-3 break-all">
             <div>
               <span className="font-sans font-semibold text-red-300 mr-1.5">Expected prevHash:</span>
               {chainResult.brokenAt.expectedPrevHash}
@@ -206,25 +206,25 @@ export function AuditLogView({
       )}
 
       {/* Read-only audit trail table */}
-      <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg overflow-hidden">
+      <div className="bg-[#0A1122] border border-[#162341] rounded-lg overflow-hidden">
         {loading ? (
-          <div className="divide-y divide-[#1F2F5C]">
+          <div className="divide-y divide-[#162341]">
             {[1, 2, 3, 4].map((r) => (
               <div key={r} className="p-4 flex items-center justify-between gap-4">
-                <div className="h-4 w-56 max-w-full bg-[#1F2F5C]/50 rounded animate-pulse" />
-                <div className="h-4 w-28 bg-[#1F2F5C]/40 rounded animate-pulse" />
+                <div className="h-4 w-56 max-w-full bg-[#162341]/50 rounded animate-pulse" />
+                <div className="h-4 w-28 bg-[#162341]/40 rounded animate-pulse" />
               </div>
             ))}
           </div>
         ) : entries.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <p className="text-sm font-semibold text-[#E6EDF7]">No audit entries yet</p>
-            <p className="text-xs text-[#9FB0D0] mt-1">
+            <p className="text-xs text-[#94A6C8] mt-1">
               Logins, case creation, uploads, verifications, and tamper simulations are recorded here automatically.
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#1F2F5C]">
+          <div className="divide-y divide-[#162341]">
             {entries.map((entry) => {
               const isBroken = chainResult?.brokenAt?.seq === entry.seq;
               const isExpanded = expandedSeq === entry.seq;
@@ -235,7 +235,7 @@ export function AuditLogView({
                   className={
                     isBroken
                       ? 'bg-red-950/40'
-                      : 'hover:bg-[#162449] transition-colors'
+                      : 'hover:bg-[#0F1A33] transition-colors'
                   }
                 >
                   <button
@@ -246,7 +246,7 @@ export function AuditLogView({
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <span
                         className={`font-mono text-xs font-semibold tabular-nums w-10 shrink-0 ${
-                          isBroken ? 'text-red-400' : 'text-[#9FB0D0]'
+                          isBroken ? 'text-red-400' : 'text-[#94A6C8]'
                         }`}
                       >
                         #{entry.seq}
@@ -257,7 +257,7 @@ export function AuditLogView({
                           <span className={actionTextClass(entry.action)}>
                             {ACTION_LABELS[entry.action] || entry.action}
                           </span>
-                          <span aria-hidden="true" className="text-[#1F2F5C]">·</span>
+                          <span aria-hidden="true" className="text-[#162341]">·</span>
                           <span className="font-mono text-[#E6EDF7]/90">{entry.targetId}</span>
                           {isBroken && (
                             <span className="inline-flex items-center gap-1 text-red-400 font-semibold">
@@ -266,24 +266,24 @@ export function AuditLogView({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-[#9FB0D0] mt-0.5 truncate">{entry.details}</p>
+                        <p className="text-xs text-[#94A6C8] mt-0.5 truncate">{entry.details}</p>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between lg:justify-end gap-4 pl-13 lg:pl-0 shrink-0 text-xs text-[#9FB0D0]">
+                    <div className="flex items-center justify-between lg:justify-end gap-4 pl-13 lg:pl-0 shrink-0 text-xs text-[#94A6C8]">
                       <span className="whitespace-nowrap">
                         {entry.actorUsername} ({entry.actorRole})
                       </span>
                       <span className="font-mono tabular-nums whitespace-nowrap hidden sm:inline">
                         {formatTimestamp(entry.timestamp)}
                       </span>
-                      <span className="font-mono text-[11px] text-[#9FB0D0]/70 hidden xl:inline">
+                      <span className="font-mono text-[11px] text-[#94A6C8]/70 hidden xl:inline">
                         {shortHash(entry.entryHash, 8, 6)}
                       </span>
                       {isExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-[#9FB0D0] shrink-0" />
+                        <ChevronUp className="w-4 h-4 text-[#94A6C8] shrink-0" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-[#9FB0D0] shrink-0" />
+                        <ChevronDown className="w-4 h-4 text-[#94A6C8] shrink-0" />
                       )}
                     </div>
                   </button>
@@ -291,18 +291,18 @@ export function AuditLogView({
                   {isExpanded && (
                     <div className="px-4 sm:px-5 pb-4 pt-1 lg:pl-[72px] space-y-2 text-xs">
                       <p className="text-[#E6EDF7]/90 leading-relaxed">{entry.details}</p>
-                      <p className="text-[#9FB0D0] sm:hidden font-mono tabular-nums">
+                      <p className="text-[#94A6C8] sm:hidden font-mono tabular-nums">
                         {formatTimestamp(entry.timestamp)}
                       </p>
-                      <div className="grid grid-cols-1 gap-1.5 font-mono text-[11px] bg-[#0A1128] border border-[#1F2F5C] rounded p-3 break-all">
+                      <div className="grid grid-cols-1 gap-1.5 font-mono text-[11px] bg-[#050914] border border-[#162341] rounded p-3 break-all">
                         <div>
-                          <span className="font-sans font-medium text-[#9FB0D0] mr-2">
+                          <span className="font-sans font-medium text-[#94A6C8] mr-2">
                             Previous hash:
                           </span>
                           <span className="text-[#E6EDF7]">{entry.prevHash}</span>
                         </div>
                         <div>
-                          <span className="font-sans font-medium text-[#9FB0D0] mr-2">
+                          <span className="font-sans font-medium text-[#94A6C8] mr-2">
                             Entry SHA-256:
                           </span>
                           <span className="text-[#E6EDF7]">{entry.entryHash}</span>
@@ -317,7 +317,7 @@ export function AuditLogView({
         )}
       </div>
 
-      <p className="text-xs text-[#9FB0D0]">
+      <p className="text-xs text-[#94A6C8]">
         Records in this log cannot be edited or deleted through the application. Clicking
         &ldquo;Verify log chain&rdquo; asks the server to recompute every hash from entry #1 to the
         latest entry.

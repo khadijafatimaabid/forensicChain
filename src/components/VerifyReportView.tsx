@@ -123,7 +123,7 @@ export function VerifyReportView({ onVerified }: VerifyReportViewProps) {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[#E6EDF7]">Verify Report</h1>
-        <p className="text-sm text-[#9FB0D0] mt-1">
+        <p className="text-sm text-[#94A6C8] mt-1">
           Upload a ForensicChain PDF report and its detached Ed25519 <span className="font-mono">.sig</span>{' '}
           file to check whether the exact PDF bytes are authentic and unmodified.
         </p>
@@ -144,7 +144,7 @@ export function VerifyReportView({ onVerified }: VerifyReportViewProps) {
       )}
 
       {/* Upload & Verify Card */}
-      <section className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg p-5 sm:p-6 space-y-5">
+      <section className="bg-[#0A1122] border border-[#162341] rounded-lg p-5 sm:p-6 space-y-5">
         <form onSubmit={handleVerify} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
@@ -160,10 +160,10 @@ export function VerifyReportView({ onVerified }: VerifyReportViewProps) {
                 type="file"
                 accept=".pdf,application/pdf"
                 onChange={handlePdfChange}
-                className="w-full text-xs text-[#9FB0D0] file:mr-3 file:py-2 file:px-3.5 file:rounded-md file:border file:border-[#1F2F5C] file:text-xs file:font-medium file:bg-[#162449] file:text-[#E6EDF7] hover:file:bg-[#1F2F5C] border border-[#1F2F5C] rounded-md p-1.5 bg-[#0A1128]"
+                className="w-full text-xs text-[#94A6C8] file:mr-3 file:py-2 file:px-3.5 file:rounded-md file:border file:border-[#162341] file:text-xs file:font-medium file:bg-[#0F1A33] file:text-[#E6EDF7] hover:file:bg-[#162341] border border-[#162341] rounded-md p-1.5 bg-[#070D1B]"
               />
               {pdfFile && (
-                <p className="text-[11px] text-[#9FB0D0] truncate">
+                <p className="text-[11px] text-[#94A6C8] truncate">
                   Selected: <span className="text-[#E6EDF7] font-medium">{pdfFile.name}</span>{' '}
                   <span className="font-mono tabular-nums">({formatBytes(pdfFile.size)})</span>
                 </p>
@@ -183,10 +183,10 @@ export function VerifyReportView({ onVerified }: VerifyReportViewProps) {
                 type="file"
                 accept=".sig,application/octet-stream"
                 onChange={handleSigChange}
-                className="w-full text-xs text-[#9FB0D0] file:mr-3 file:py-2 file:px-3.5 file:rounded-md file:border file:border-[#1F2F5C] file:text-xs file:font-medium file:bg-[#162449] file:text-[#E6EDF7] hover:file:bg-[#1F2F5C] border border-[#1F2F5C] rounded-md p-1.5 bg-[#0A1128]"
+                className="w-full text-xs text-[#94A6C8] file:mr-3 file:py-2 file:px-3.5 file:rounded-md file:border file:border-[#162341] file:text-xs file:font-medium file:bg-[#0F1A33] file:text-[#E6EDF7] hover:file:bg-[#162341] border border-[#162341] rounded-md p-1.5 bg-[#070D1B]"
               />
               {sigFile && (
-                <p className="text-[11px] text-[#9FB0D0] truncate">
+                <p className="text-[11px] text-[#94A6C8] truncate">
                   Selected: <span className="text-[#E6EDF7] font-medium">{sigFile.name}</span>{' '}
                   <span className="font-mono tabular-nums">({formatBytes(sigFile.size)})</span>
                 </p>
@@ -198,7 +198,7 @@ export function VerifyReportView({ onVerified }: VerifyReportViewProps) {
             <button
               type="submit"
               disabled={!pdfFile || !sigFile || verifying}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] disabled:cursor-not-allowed text-white text-sm font-medium rounded-md transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341] disabled:text-[#94A6C8] disabled:cursor-not-allowed text-white text-sm font-medium rounded-md transition-colors whitespace-nowrap"
             >
               <FileCheck2 className="w-4 h-4" />
               <span>{verifying ? 'Verifying...' : 'Verify report'}</span>
@@ -208,7 +208,7 @@ export function VerifyReportView({ onVerified }: VerifyReportViewProps) {
               <button
                 type="button"
                 onClick={handleReset}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#0A1128] hover:bg-[#162449] text-[#9FB0D0] hover:text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#050914] hover:bg-[#0F1A33] text-[#94A6C8] hover:text-[#E6EDF7] border border-[#162341] text-xs font-medium rounded-md transition-colors"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Clear</span>
@@ -266,33 +266,33 @@ export function VerifyReportView({ onVerified }: VerifyReportViewProps) {
               </time>
             </div>
 
-            <div className="bg-[#0A1128]/70 border border-[#1F2F5C] rounded-md divide-y divide-[#1F2F5C] text-xs">
+            <div className="bg-[#050914]/70 border border-[#162341] rounded-md divide-y divide-[#162341] text-xs">
               <div className="px-3.5 py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                <span className="text-[#9FB0D0]">PDF File</span>
+                <span className="text-[#94A6C8]">PDF File</span>
                 <span className="font-mono text-[#E6EDF7] break-all sm:text-right">
                   {result.pdfFileName}{' '}
-                  <span className="text-[#9FB0D0] tabular-nums">
+                  <span className="text-[#94A6C8] tabular-nums">
                     ({formatBytes(result.pdfSizeBytes)})
                   </span>
                 </span>
               </div>
               <div className="px-3.5 py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                <span className="text-[#9FB0D0]">Signature File</span>
+                <span className="text-[#94A6C8]">Signature File</span>
                 <span className="font-mono text-[#E6EDF7] break-all sm:text-right">
                   {result.sigFileName}{' '}
-                  <span className="text-[#9FB0D0] tabular-nums">
+                  <span className="text-[#94A6C8] tabular-nums">
                     ({result.sigSizeBytes} bytes · {result.algorithm})
                   </span>
                 </span>
               </div>
               <div className="px-3.5 py-2 space-y-1">
-                <span className="text-[#9FB0D0] block">Uploaded PDF SHA-256</span>
+                <span className="text-[#94A6C8] block">Uploaded PDF SHA-256</span>
                 <span className="font-mono text-[#E6EDF7] break-all block">
                   {result.pdfSha256}
                 </span>
               </div>
               <div className="px-3.5 py-2 space-y-1">
-                <span className="text-[#9FB0D0] block">Server Public Key Fingerprint</span>
+                <span className="text-[#94A6C8] block">Server Public Key Fingerprint</span>
                 <span className="font-mono text-[#E6EDF7] break-all block">
                   {result.publicKeyFingerprint}
                 </span>
@@ -303,27 +303,27 @@ export function VerifyReportView({ onVerified }: VerifyReportViewProps) {
       </section>
 
       {/* Public Key Details (never shows private key) */}
-      <section className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg p-5 sm:p-6 space-y-3">
+      <section className="bg-[#0A1122] border border-[#162341] rounded-lg p-5 sm:p-6 space-y-3">
         <div className="flex items-center gap-2">
-          <KeyRound className="w-4 h-4 text-[#9FB0D0]" />
+          <KeyRound className="w-4 h-4 text-[#94A6C8]" />
           <h2 className="text-sm font-semibold text-[#E6EDF7]">Server Ed25519 Public Key</h2>
         </div>
-        <p className="text-xs text-[#9FB0D0]">
+        <p className="text-xs text-[#94A6C8]">
           Derived automatically from the server-only signing secret. Only the public key is ever
           shared here so auditors can independently verify report signatures.
         </p>
 
         {pubKeyLoading ? (
-          <div className="h-12 bg-[#1F2F5C]/40 rounded animate-pulse" />
+          <div className="h-12 bg-[#162341]/40 rounded animate-pulse" />
         ) : pubKey?.configured && pubKey.fingerprint && pubKey.publicKeyPem ? (
           <div className="space-y-3 text-xs">
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#9FB0D0] font-medium">SHA-256 Fingerprint</span>
+                <span className="text-[#94A6C8] font-medium">SHA-256 Fingerprint</span>
                 <button
                   type="button"
                   onClick={() => handleCopy('fingerprint', pubKey.fingerprint!)}
-                  className="inline-flex items-center gap-1 text-[#9FB0D0] hover:text-[#E6EDF7]"
+                  className="inline-flex items-center gap-1 text-[#94A6C8] hover:text-[#E6EDF7]"
                 >
                   {copiedField === 'fingerprint' ? (
                     <>
@@ -338,18 +338,18 @@ export function VerifyReportView({ onVerified }: VerifyReportViewProps) {
                   )}
                 </button>
               </div>
-              <p className="font-mono text-[#E6EDF7] bg-[#0A1128] border border-[#1F2F5C] rounded px-3 py-2 break-all">
+              <p className="font-mono text-[#E6EDF7] bg-[#050914] border border-[#162341] rounded px-3 py-2 break-all">
                 {pubKey.fingerprint}
               </p>
             </div>
 
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#9FB0D0] font-medium">Public Key (PEM)</span>
+                <span className="text-[#94A6C8] font-medium">Public Key (PEM)</span>
                 <button
                   type="button"
                   onClick={() => handleCopy('pem', pubKey.publicKeyPem!)}
-                  className="inline-flex items-center gap-1 text-[#9FB0D0] hover:text-[#E6EDF7]"
+                  className="inline-flex items-center gap-1 text-[#94A6C8] hover:text-[#E6EDF7]"
                 >
                   {copiedField === 'pem' ? (
                     <>
@@ -364,13 +364,13 @@ export function VerifyReportView({ onVerified }: VerifyReportViewProps) {
                   )}
                 </button>
               </div>
-              <pre className="font-mono text-[11px] text-[#E6EDF7] bg-[#0A1128] border border-[#1F2F5C] rounded px-3 py-2.5 overflow-x-auto leading-relaxed">
+              <pre className="font-mono text-[11px] text-[#E6EDF7] bg-[#050914] border border-[#162341] rounded px-3 py-2.5 overflow-x-auto leading-relaxed">
                 {pubKey.publicKeyPem.trim()}
               </pre>
             </div>
           </div>
         ) : (
-          <p className="text-xs text-[#9FB0D0] bg-[#0A1128] border border-[#1F2F5C] rounded px-3 py-2.5">
+          <p className="text-xs text-[#94A6C8] bg-[#050914] border border-[#162341] rounded px-3 py-2.5">
             No Ed25519 signing key is currently configured on the server.
           </p>
         )}

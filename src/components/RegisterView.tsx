@@ -85,20 +85,20 @@ export function RegisterView({ health, onBackToLogin }: RegisterViewProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#0A1128] flex flex-col justify-between px-4 py-8 sm:px-6">
+    <div className="min-h-screen bg-[#050914] flex flex-col justify-between px-4 py-8 sm:px-6">
       <div className="w-full max-w-md mx-auto my-auto">
         <div className="mb-8">
           <div className="flex items-center gap-2.5 text-[#E6EDF7] mb-3">
-            <Shield className="w-6 h-6 shrink-0 text-[#2563EB]" strokeWidth={1.75} />
+            <Shield className="w-6 h-6 shrink-0 text-[#3B82F6]" strokeWidth={1.75} />
             <h1 className="text-xl font-bold tracking-tight">ForensicChain</h1>
           </div>
-          <p className="text-sm text-[#9FB0D0] leading-relaxed">
+          <p className="text-sm text-[#94A6C8] leading-relaxed">
             Register an officer account. New accounts remain pending and cannot sign in until an
             administrator activates them.
           </p>
         </div>
 
-        <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg p-6 sm:p-7">
+        <div className="bg-[#0A1122] border border-[#162341] rounded-lg p-6 sm:p-7">
           <h2 className="text-base font-semibold text-[#E6EDF7] mb-5">Register</h2>
 
           {successMessage ? (
@@ -114,7 +114,7 @@ export function RegisterView({ health, onBackToLogin }: RegisterViewProps) {
               <button
                 type="button"
                 onClick={onBackToLogin}
-                className="w-full py-2.5 px-4 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors"
+                className="w-full py-2.5 px-4 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Back to sign in</span>
@@ -125,7 +125,7 @@ export function RegisterView({ health, onBackToLogin }: RegisterViewProps) {
               <div>
                 <label
                   htmlFor="reg-full-name"
-                  className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                  className="block text-xs font-medium text-[#94A6C8] mb-1.5"
                 >
                   Full name
                 </label>
@@ -138,14 +138,14 @@ export function RegisterView({ health, onBackToLogin }: RegisterViewProps) {
                   placeholder="Enter full name"
                   required
                   maxLength={100}
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB] transition-colors"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8] transition-colors"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="reg-username"
-                  className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                  className="block text-xs font-medium text-[#94A6C8] mb-1.5"
                 >
                   Username
                 </label>
@@ -158,14 +158,14 @@ export function RegisterView({ health, onBackToLogin }: RegisterViewProps) {
                   placeholder="e.g. officer.ali"
                   required
                   maxLength={40}
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB] transition-colors"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8] transition-colors"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="reg-password"
-                  className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                  className="block text-xs font-medium text-[#94A6C8] mb-1.5"
                 >
                   Password (minimum 8 characters)
                 </label>
@@ -179,14 +179,14 @@ export function RegisterView({ health, onBackToLogin }: RegisterViewProps) {
                   required
                   minLength={8}
                   maxLength={200}
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB] transition-colors"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8] transition-colors"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="reg-confirm-password"
-                  className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                  className="block text-xs font-medium text-[#94A6C8] mb-1.5"
                 >
                   Confirm password
                 </label>
@@ -200,7 +200,7 @@ export function RegisterView({ health, onBackToLogin }: RegisterViewProps) {
                   required
                   minLength={8}
                   maxLength={200}
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB] transition-colors"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8] transition-colors"
                 />
               </div>
 
@@ -217,7 +217,7 @@ export function RegisterView({ health, onBackToLogin }: RegisterViewProps) {
               <button
                 type="submit"
                 disabled={submitting || (health !== null && !health.configured)}
-                className="w-full py-2.5 px-4 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] disabled:cursor-not-allowed text-white text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                className="w-full py-2.5 px-4 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341] disabled:text-[#94A6C8] disabled:cursor-not-allowed text-white text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>{submitting ? 'Submitting...' : 'Create account'}</span>
@@ -226,11 +226,11 @@ export function RegisterView({ health, onBackToLogin }: RegisterViewProps) {
           )}
 
           {!successMessage && (
-            <div className="mt-5 pt-4 border-t border-[#1F2F5C] text-center">
+            <div className="mt-5 pt-4 border-t border-[#162341] text-center">
               <button
                 type="button"
                 onClick={onBackToLogin}
-                className="text-xs font-medium text-[#9FB0D0] hover:text-[#E6EDF7] inline-flex items-center gap-1.5 transition-colors"
+                className="text-xs font-medium text-[#94A6C8] hover:text-[#E6EDF7] inline-flex items-center gap-1.5 transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Already have an account? Sign in</span>
@@ -239,13 +239,13 @@ export function RegisterView({ health, onBackToLogin }: RegisterViewProps) {
           )}
         </div>
 
-        <p className="mt-5 text-xs text-[#9FB0D0] text-center">
+        <p className="mt-5 text-xs text-[#94A6C8] text-center">
           New registrations always receive the officer role and are hashed with bcrypt on the
           server.
         </p>
       </div>
 
-      <footer className="text-center text-xs text-[#9FB0D0]/70 pt-6">
+      <footer className="text-center text-xs text-[#94A6C8]/70 pt-6">
         ForensicChain · Evidence Integrity Ledger
       </footer>
     </div>

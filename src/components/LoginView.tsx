@@ -48,14 +48,14 @@ export function LoginView({ health, onLoginSuccess, onOpenRegister }: LoginViewP
   }
 
   return (
-    <div className="min-h-screen bg-[#0A1128] flex flex-col justify-between px-4 py-8 sm:px-6">
+    <div className="min-h-screen bg-[#050914] flex flex-col justify-between px-4 py-8 sm:px-6">
       <div className="w-full max-w-md mx-auto my-auto">
         <div className="mb-8">
           <div className="flex items-center gap-2.5 text-[#E6EDF7] mb-3">
-            <Shield className="w-6 h-6 shrink-0 text-[#2563EB]" strokeWidth={1.75} />
+            <Shield className="w-6 h-6 shrink-0 text-[#3B82F6]" strokeWidth={1.75} />
             <h1 className="text-xl font-bold tracking-tight">ForensicChain</h1>
           </div>
-          <p className="text-sm text-[#9FB0D0] leading-relaxed">
+          <p className="text-sm text-[#94A6C8] leading-relaxed">
             Digital evidence and chain of custody ledger. Sign in with your assigned account to
             manage cases, verify file hashes, and inspect the audit trail.
           </p>
@@ -92,14 +92,14 @@ export function LoginView({ health, onLoginSuccess, onOpenRegister }: LoginViewP
           </div>
         )}
 
-        <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg p-6 sm:p-7">
+        <div className="bg-[#0A1122] border border-[#162341] rounded-lg p-6 sm:p-7">
           <h2 className="text-base font-semibold text-[#E6EDF7] mb-5">Sign in</h2>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label
                 htmlFor="username"
-                className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                className="block text-xs font-medium text-[#94A6C8] mb-1.5"
               >
                 Username
               </label>
@@ -112,14 +112,14 @@ export function LoginView({ health, onLoginSuccess, onOpenRegister }: LoginViewP
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Enter username"
                 required
-                className="w-full px-3.5 py-2.5 text-sm bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB] transition-colors"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8] transition-colors"
               />
             </div>
 
             <div>
               <label
                 htmlFor="password"
-                className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                className="block text-xs font-medium text-[#94A6C8] mb-1.5"
               >
                 Password
               </label>
@@ -132,7 +132,7 @@ export function LoginView({ health, onLoginSuccess, onOpenRegister }: LoginViewP
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password"
                 required
-                className="w-full px-3.5 py-2.5 text-sm bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB] transition-colors"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8] transition-colors"
               />
             </div>
 
@@ -149,31 +149,31 @@ export function LoginView({ health, onLoginSuccess, onOpenRegister }: LoginViewP
             <button
               type="submit"
               disabled={submitting || (health !== null && !health.configured)}
-              className="w-full py-2.5 px-4 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C] disabled:text-[#9FB0D0] disabled:cursor-not-allowed text-white text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              className="w-full py-2.5 px-4 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341] disabled:text-[#94A6C8] disabled:cursor-not-allowed text-white text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
               <Lock className="w-4 h-4" />
               <span>{submitting ? 'Signing in...' : 'Sign in'}</span>
             </button>
           </form>
 
-          <div className="mt-5 pt-4 border-t border-[#1F2F5C] text-center">
+          <div className="mt-5 pt-4 border-t border-[#162341] text-center">
             <button
               type="button"
               onClick={onOpenRegister}
-              className="text-xs font-medium text-[#2563EB] hover:text-[#60A5FA] transition-colors"
+              className="text-xs font-medium text-[#60A5FA] hover:text-[#93C5FD] transition-colors"
             >
               Need an officer account? Register
             </button>
           </div>
         </div>
 
-        <p className="mt-5 text-xs text-[#9FB0D0] text-center">
+        <p className="mt-5 text-xs text-[#94A6C8] text-center">
           Passwords are verified server-side with bcrypt. All sign-in attempts are recorded in the
           audit log.
         </p>
       </div>
 
-      <footer className="text-center text-xs text-[#9FB0D0]/70 pt-6">
+      <footer className="text-center text-xs text-[#94A6C8]/70 pt-6">
         ForensicChain · Evidence Integrity Ledger
       </footer>
     </div>

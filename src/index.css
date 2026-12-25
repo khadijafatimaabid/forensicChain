@@ -5,14 +5,15 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Dark blue palette tokens */
-  --color-fc-bg: #0a1128;
-  --color-fc-surface: #111c3a;
-  --color-fc-surface-hover: #162449;
-  --color-fc-border: #1f2f5c;
-  --color-fc-accent: #2563eb;
-  --color-fc-accent-hover: #1d4ed8;
+  --color-fc-bg: #050914;
+  --color-fc-surface: #0a1122;
+  --color-fc-surface-hover: #0f1a33;
+  --color-fc-border: #162341;
+  --color-fc-input: #070d1b;
+  --color-fc-accent: #1d4ed8;
+  --color-fc-accent-hover: #1e40af;
   --color-fc-text: #e6edf7;
-  --color-fc-muted: #9fb0d0;
+  --color-fc-muted: #94a6c8;
 }
 
 @layer base {
@@ -22,7 +23,7 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #0a1128;
+    background-color: #050914;
     color: #e6edf7;
   }
 

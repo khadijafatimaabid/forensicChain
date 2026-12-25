@@ -63,7 +63,7 @@ function effectiveStatusClass(status: AccessRequestEffectiveStatus): string {
     case 'REJECTED':
       return 'text-red-400 font-semibold';
     case 'EXPIRED':
-      return 'text-[#9FB0D0] font-medium';
+      return 'text-[#94A6C8] font-medium';
   }
 }
 
@@ -170,7 +170,7 @@ export function AccessRequestsView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#E6EDF7]">Access Requests</h1>
-          <p className="text-sm text-[#9FB0D0] mt-1">
+          <p className="text-sm text-[#94A6C8] mt-1">
             Admin approval is required to open, view metadata, or download evidence. Approvals
             expire after 15 minutes.
           </p>
@@ -179,7 +179,7 @@ export function AccessRequestsView({
         <button
           onClick={onRefresh}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#111C3A] hover:bg-[#162449] border border-[#1F2F5C] text-[#E6EDF7] text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#0A1122] hover:bg-[#0F1A33] border border-[#162341] text-[#E6EDF7] text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
@@ -190,7 +190,7 @@ export function AccessRequestsView({
       <div
         role="tablist"
         aria-label="Filter access requests"
-        className="inline-flex items-center gap-1 p-1 bg-[#111C3A] border border-[#1F2F5C] rounded-md overflow-x-auto max-w-full"
+        className="inline-flex items-center gap-1 p-1 bg-[#0A1122] border border-[#162341] rounded-md overflow-x-auto max-w-full"
       >
         {(user.role === 'admin' ? ADMIN_FILTER_OPTIONS : OFFICER_FILTER_OPTIONS).map((option) => (
           <button
@@ -200,8 +200,8 @@ export function AccessRequestsView({
             onClick={() => setFilter(option)}
             className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
               filter === option
-                ? 'bg-[#2563EB] text-white'
-                : 'text-[#9FB0D0] hover:text-[#E6EDF7] hover:bg-[#162449]'
+                ? 'bg-[#1D4ED8] text-white'
+                : 'text-[#94A6C8] hover:text-[#E6EDF7] hover:bg-[#0F1A33]'
             }`}
           >
             {option}
@@ -239,30 +239,30 @@ export function AccessRequestsView({
         </div>
       )}
 
-      <div className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg overflow-hidden">
+      <div className="bg-[#0A1122] border border-[#162341] rounded-lg overflow-hidden">
         {loading ? (
-          <div className="divide-y divide-[#1F2F5C]">
+          <div className="divide-y divide-[#162341]">
             {[1, 2, 3].map((r) => (
               <div key={r} className="p-5 flex items-center justify-between gap-4">
                 <div className="space-y-2 flex-1">
-                  <div className="h-4 w-56 max-w-full bg-[#1F2F5C]/50 rounded animate-pulse" />
-                  <div className="h-3 w-72 max-w-full bg-[#1F2F5C]/40 rounded animate-pulse" />
+                  <div className="h-4 w-56 max-w-full bg-[#162341]/50 rounded animate-pulse" />
+                  <div className="h-3 w-72 max-w-full bg-[#162341]/40 rounded animate-pulse" />
                 </div>
-                <div className="h-8 w-24 bg-[#1F2F5C]/40 rounded animate-pulse" />
+                <div className="h-8 w-24 bg-[#162341]/40 rounded animate-pulse" />
               </div>
             ))}
           </div>
         ) : filteredRequests.length === 0 ? (
           <div className="px-6 py-14 text-center">
-            <UserCheck className="w-8 h-8 text-[#9FB0D0]/50 mx-auto mb-3" strokeWidth={1.5} />
+            <UserCheck className="w-8 h-8 text-[#94A6C8]/50 mx-auto mb-3" strokeWidth={1.5} />
             <p className="text-sm font-semibold text-[#E6EDF7]">No access requests found</p>
-            <p className="text-xs text-[#9FB0D0] mt-1 max-w-sm mx-auto">
+            <p className="text-xs text-[#94A6C8] mt-1 max-w-sm mx-auto">
               Officers can open any case and click &ldquo;Request access&rdquo; on an evidence item
               to request admin approval.
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#1F2F5C]">
+          <div className="divide-y divide-[#162341]">
             {filteredRequests.map((item) => {
               const live = getLiveStatus(item);
               const isOwnRequest = item.requestedByUsername === user.username;
@@ -276,15 +276,15 @@ export function AccessRequestsView({
                         <button
                           type="button"
                           onClick={() => onOpenCase(item.caseId)}
-                          className="font-mono font-semibold text-[#2563EB] hover:underline"
+                          className="font-mono font-semibold text-[#60A5FA] hover:underline"
                         >
                           {item.caseNumber}
                         </button>
-                        <span aria-hidden="true" className="text-[#1F2F5C]">·</span>
+                        <span aria-hidden="true" className="text-[#162341]">·</span>
                         <span className="font-semibold text-[#E6EDF7] break-all">
                           {item.fileName}
                         </span>
-                        <span aria-hidden="true" className="text-[#1F2F5C]">·</span>
+                        <span aria-hidden="true" className="text-[#162341]">·</span>
                         <span className={effectiveStatusClass(live.status)}>
                           {live.status}
                         </span>
@@ -300,7 +300,7 @@ export function AccessRequestsView({
                         Reason: {item.reason}
                       </p>
 
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#9FB0D0]">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#94A6C8]">
                         <span>
                           Requested by {item.requestedByName} ({item.requestedByUsername})
                         </span>
@@ -311,7 +311,7 @@ export function AccessRequestsView({
                       </div>
 
                       {item.reviewedByName && (
-                        <p className="text-xs text-[#9FB0D0]">
+                        <p className="text-xs text-[#94A6C8]">
                           {item.status === 'APPROVED' ? 'Approved' : 'Rejected'} by{' '}
                           <span className="text-[#E6EDF7]">{item.reviewedByName}</span>
                           {item.reviewedAt && (
@@ -336,7 +336,7 @@ export function AccessRequestsView({
                               setReviewNote('');
                               setReviewTarget({ item, decision: 'approve' });
                             }}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>Approve (15 min)</span>
@@ -365,7 +365,7 @@ export function AccessRequestsView({
                         <button
                           type="button"
                           onClick={() => onOpenCase(item.caseId)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0A1128] hover:bg-[#162449] text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#050914] hover:bg-[#0F1A33] text-[#E6EDF7] border border-[#162341] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
                         >
                           <span>Go to Evidence</span>
                         </button>
@@ -382,14 +382,14 @@ export function AccessRequestsView({
       {/* Review Confirmation Modal */}
       {reviewTarget && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A1128]/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#050914]/75 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="review-modal-title"
         >
           <form
             onSubmit={handleConfirmReview}
-            className="bg-[#111C3A] border border-[#1F2F5C] rounded-lg w-full max-w-md p-6 space-y-4"
+            className="bg-[#0A1122] border border-[#162341] rounded-lg w-full max-w-md p-6 space-y-4"
           >
             <div>
               <h3 id="review-modal-title" className="text-base font-semibold text-[#E6EDF7]">
@@ -397,7 +397,7 @@ export function AccessRequestsView({
                   ? 'Approve Evidence Access?'
                   : 'Reject Evidence Access?'}
               </h3>
-              <p className="text-xs text-[#9FB0D0] mt-1.5 leading-relaxed">
+              <p className="text-xs text-[#94A6C8] mt-1.5 leading-relaxed">
                 {reviewTarget.decision === 'approve'
                   ? `Grants ${reviewTarget.item.requestedByName} permission to open and download "${reviewTarget.item.fileName}" for 15 minutes.`
                   : `Denies ${reviewTarget.item.requestedByName}'s request to access "${reviewTarget.item.fileName}".`}
@@ -407,7 +407,7 @@ export function AccessRequestsView({
             <div>
               <label
                 htmlFor="reviewNote"
-                className="block text-xs font-medium text-[#9FB0D0] mb-1.5"
+                className="block text-xs font-medium text-[#94A6C8] mb-1.5"
               >
                 Review Note (optional)
               </label>
@@ -418,7 +418,7 @@ export function AccessRequestsView({
                 value={reviewNote}
                 onChange={(e) => setReviewNote(e.target.value)}
                 placeholder="Add a brief note for the audit log"
-                className="w-full px-3 py-2 text-xs bg-[#0A1128] border border-[#1F2F5C] rounded-md text-[#E6EDF7] placeholder:text-[#9FB0D0]/50 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40 focus:border-[#2563EB] resize-y"
+                className="w-full px-3 py-2 text-xs bg-[#070D1B] border border-[#162341] rounded-md text-[#E6EDF7] placeholder:text-[#94A6C8]/65 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/40 focus:border-[#1D4ED8] resize-y"
               />
             </div>
 
@@ -426,7 +426,7 @@ export function AccessRequestsView({
               <button
                 type="button"
                 onClick={() => setReviewTarget(null)}
-                className="px-4 py-2 text-xs font-medium text-[#9FB0D0] hover:text-[#E6EDF7] hover:bg-[#162449] rounded-md transition-colors"
+                className="px-4 py-2 text-xs font-medium text-[#94A6C8] hover:text-[#E6EDF7] hover:bg-[#0F1A33] rounded-md transition-colors"
               >
                 Cancel
               </button>
@@ -435,7 +435,7 @@ export function AccessRequestsView({
                 disabled={submitting}
                 className={`px-4 py-2 text-xs font-medium text-white rounded-md transition-colors ${
                   reviewTarget.decision === 'approve'
-                    ? 'bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#1F2F5C]'
+                    ? 'bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-[#162341]'
                     : 'bg-red-600 hover:bg-red-500 disabled:bg-red-900'
                 }`}
               >
