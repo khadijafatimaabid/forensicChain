@@ -104,7 +104,9 @@ export type AuditAction =
   | 'ACCESS_APPROVED'
   | 'ACCESS_REJECTED'
   | 'EVIDENCE_ACCESSED'
-  | 'ACCESS_DENIED';
+  | 'ACCESS_DENIED'
+  | 'REPORT_GENERATED'
+  | 'REPORT_VERIFIED';
 
 export interface AuditLogDoc {
   _id?: ObjectId;

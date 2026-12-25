@@ -67,6 +67,53 @@ export interface EvidencePreviewResponse {
   expiresAt: string;
 }
 
+export interface CaseTimelineEvent {
+  id: string;
+  seq: number;
+  timestamp: string;
+  action: AuditAction;
+  actorUsername: string;
+  actorRole: string;
+  targetType: 'auth' | 'case' | 'evidence';
+  targetId: string;
+  details: string;
+  entryHash: string;
+}
+
+export interface EvidenceMetadataResponse {
+  expiresAt: string;
+  metadata: {
+    fileName: string;
+    extension: string;
+    mimeType: string;
+    detectedSignature: string;
+    sizeBytes: number;
+    sha256Hash: string;
+    isEncrypted: boolean;
+    encryptionAlg: string | null;
+    uploadedByName: string;
+    uploadedByUsername: string;
+    uploadedAt: string;
+    textStats: {
+      lineCount: number;
+      wordCount: number;
+      charCount: number;
+    } | null;
+    imageInfo: {
+      width: number | null;
+      height: number | null;
+      format: string;
+    } | null;
+    exifPresent: boolean;
+    exifFields: Array<{ label: string; value: string }>;
+    gps: {
+      latitude: number;
+      longitude: number;
+      altitude: number | null;
+    } | null;
+  };
+}
+
 export interface EvidenceItem {
   id: string;
   caseId: string;
@@ -107,7 +154,9 @@ export type AuditAction =
   | 'ACCESS_APPROVED'
   | 'ACCESS_REJECTED'
   | 'EVIDENCE_ACCESSED'
-  | 'ACCESS_DENIED';
+  | 'ACCESS_DENIED'
+  | 'REPORT_GENERATED'
+  | 'REPORT_VERIFIED';
 
 export interface AuditLogEntry {
   id: string;
@@ -142,5 +191,41 @@ export interface HealthStatus {
   configured: boolean;
   connected: boolean;
   encryptionConfigured?: boolean;
+  signingConfigured?: boolean;
   error?: string;
 }
+
+export interface GeneratedReportResponse {
+  fileName: string;
+  sigFileName: string;
+  pdfSizeBytes: number;
+  pdfSha256: string;
+  signatureSizeBytes: number;
+  algorithm: 'Ed25519';
+  publicKeyFingerprint: string;
+  generatedAt: string;
+  pdfBase64: string;
+  signatureBase64: string;
+}
+
+export interface ReportVerifyResponse {
+  valid: boolean;
+  status: 'VALID' | 'INVALID';
+  reason: string | null;
+  pdfFileName: string;
+  sigFileName: string;
+  pdfSizeBytes: number;
+  pdfSha256: string;
+  sigSizeBytes: number;
+  algorithm: 'Ed25519';
+  publicKeyFingerprint: string;
+  verifiedAt: string;
+}
+
+export interface ReportPublicKeyInfo {
+  configured: boolean;
+  algorithm: 'Ed25519';
+  fingerprint: string | null;
+  publicKeyPem: string | null;
+}
+

@@ -24,10 +24,16 @@ import {
   decryptEvidenceBuffer,
   encryptEvidenceBuffer,
   generateSessionToken,
+  getReportPublicKeyInfo,
   isEvidenceKeyConfigured,
+  isReportSigningKeyConfigured,
   safeEqualHex,
   sha256Hex,
+  signReportBuffer,
+  verifyReportSignature,
 } from './server/cryptoUtils.ts';
+import { extractEvidenceMetadata } from './server/metadata.ts';
+import { generateCaseReportPdf } from './server/reportPdf.ts';
 import {
   collections,
   getDb,
@@ -60,6 +66,17 @@ const upload = multer({
   limits: {
     fileSize: MAX_FILE_SIZE_BYTES,
     files: 1,
+  },
+});
+
+// Separate in-memory multer parser for Phase 5 report verification (PDF + .sig).
+const MAX_REPORT_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_SIG_FILE_BYTES = 4 * 1024; // 4 KB cap (Ed25519 raw signature is exactly 64 bytes)
+const reportVerifyUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_REPORT_PDF_BYTES,
+    files: 2,
   },
 });
 
@@ -257,20 +274,22 @@ async function startServer() {
   // ------------------------------------------------------------------
   app.get('/api/health', async (_req, res) => {
     const encryptionConfigured = isEvidenceKeyConfigured();
+    const signingConfigured = isReportSigningKeyConfigured();
     if (!isMongoConfigured()) {
-      res.json({ configured: false, connected: false, encryptionConfigured });
+      res.json({ configured: false, connected: false, encryptionConfigured, signingConfigured });
       return;
     }
     try {
       const db = await getDb();
       await db.command({ ping: 1 });
-      res.json({ configured: true, connected: true, encryptionConfigured });
+      res.json({ configured: true, connected: true, encryptionConfigured, signingConfigured });
     } catch (err) {
       console.error('MongoDB health ping failed:', err instanceof Error ? err.message : err);
       res.status(503).json({
         configured: true,
         connected: false,
         encryptionConfigured,
+        signingConfigured,
         error: 'Unable to reach MongoDB Atlas. Check MONGODB_URI and Atlas Network Access rules.',
       });
     }
@@ -618,6 +637,57 @@ async function startServer() {
     }
   });
 
+  // Case timeline assembled chronologically from the immutable audit_logs collection.
+  app.get(
+    '/api/cases/:id/timeline',
+    requireMongo,
+    requireAuth,
+    async (req, res) => {
+      try {
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          res.status(400).json({ error: 'Invalid case ID.' });
+          return;
+        }
+
+        const { cases, auditLogs } = await collections();
+        const found = await cases.findOne({ _id: new ObjectId(id) });
+        if (!found) {
+          res.status(404).json({ error: 'Case not found.' });
+          return;
+        }
+
+        const escapedCaseNumber = found.caseNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const targetPattern = new RegExp(`^${escapedCaseNumber}(/|$)`);
+
+        const docs = await auditLogs
+          .find({ targetId: { $regex: targetPattern } })
+          .sort({ seq: 1 })
+          .limit(500)
+          .toArray();
+
+        res.json({
+          caseNumber: found.caseNumber,
+          events: docs.map((e) => ({
+            id: e._id!.toHexString(),
+            seq: e.seq,
+            timestamp: e.timestamp,
+            action: e.action,
+            actorUsername: e.actorUsername,
+            actorRole: e.actorRole,
+            targetType: e.targetType,
+            targetId: e.targetId,
+            details: e.details,
+            entryHash: e.entryHash,
+          })),
+        });
+      } catch (err) {
+        console.error('Get case timeline error:', err);
+        res.status(500).json({ error: 'Failed to load case timeline.' });
+      }
+    }
+  );
+
   // ------------------------------------------------------------------
   // 4. Evidence upload (max 500 KB), download, verify, simulate tamper
   // ------------------------------------------------------------------
@@ -886,6 +956,88 @@ async function startServer() {
       } catch (err) {
         console.error('Preview evidence error:', err);
         res.status(500).json({ error: 'Failed to open evidence file.' });
+      }
+    }
+  );
+
+  // File metadata & image EXIF extraction — strictly requires the same active
+  // two-officer 15-minute approval as /download and /preview.
+  app.get(
+    '/api/evidence/:id/metadata',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          res.status(400).json({ error: 'Invalid evidence ID.' });
+          return;
+        }
+
+        const { evidence } = await collections();
+        const item = await evidence.findOne({ _id: new ObjectId(id) });
+        if (!item) {
+          res.status(404).json({ error: 'Evidence item not found.' });
+          return;
+        }
+
+        const s = req.session!;
+        const approval = await findActiveApproval(id, s.username);
+        if (!approval) {
+          await appendAuditLog({
+            action: 'ACCESS_DENIED',
+            actorUsername: s.username,
+            actorRole: s.role,
+            targetType: 'evidence',
+            targetId: `${item.caseNumber}/${item.fileName}`,
+            details:
+              'Blocked metadata/EXIF inspection: no active two-officer approval (valid for 15 minutes).',
+          });
+          res.status(403).json({
+            error:
+              'Active two-officer approval is required to view metadata and EXIF data (valid for 15 minutes after approval). Submit an access request first.',
+            code: 'APPROVAL_REQUIRED',
+          });
+          return;
+        }
+
+        const decrypted = readEvidencePlaintext(item);
+        if ('error' in decrypted) {
+          res.status(decrypted.status).json({
+            error: decrypted.error,
+            ...(decrypted.code ? { code: decrypted.code } : {}),
+          });
+          return;
+        }
+
+        const metadata = await extractEvidenceMetadata(decrypted.buffer, {
+          fileName: item.fileName,
+          mimeType: item.mimeType,
+          sizeBytes: item.sizeBytes,
+          sha256Hash: item.sha256Hash,
+          isEncrypted: Boolean(item.isEncrypted),
+          encryptionAlg: item.isEncrypted ? item.encryptionAlg || 'AES-256-GCM' : null,
+          uploadedByName: item.uploadedByName,
+          uploadedByUsername: item.uploadedByUsername,
+          uploadedAt: item.uploadedAt,
+        });
+
+        await appendAuditLog({
+          action: 'EVIDENCE_ACCESSED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'evidence',
+          targetId: `${item.caseNumber}/${item.fileName}`,
+          details: `Viewed file metadata/EXIF under approval #${approval._id!.toHexString().slice(-6)} (approved by ${approval.reviewedByUsername}, expires ${approval.expiresAt}).`,
+        });
+
+        res.json({
+          metadata,
+          expiresAt: approval.expiresAt,
+        });
+      } catch (err) {
+        console.error('Metadata extraction error:', err);
+        res.status(500).json({ error: 'Failed to extract evidence metadata.' });
       }
     }
   );
@@ -1387,6 +1539,244 @@ async function startServer() {
       res.status(500).json({ error: 'Failed to verify audit log chain.' });
     }
   });
+
+  // ------------------------------------------------------------------
+  // 6. Phase 5: Ed25519 Signed PDF Reports & Verification
+  // ------------------------------------------------------------------
+
+  // Expose ONLY the derived public key & fingerprint (never the private key).
+  app.get('/api/reports/public-key', requireAuth, (_req, res) => {
+    if (!isReportSigningKeyConfigured()) {
+      res.json({
+        configured: false,
+        algorithm: 'Ed25519',
+        fingerprint: null,
+        publicKeyPem: null,
+      });
+      return;
+    }
+    try {
+      const info = getReportPublicKeyInfo();
+      res.json({
+        configured: true,
+        algorithm: info.algorithm,
+        fingerprint: info.fingerprint,
+        publicKeyPem: info.publicKeyPem,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to derive signing public key.' });
+    }
+  });
+
+  // Generate an in-memory PDF report for a case and sign the exact PDF bytes with Ed25519.
+  app.post(
+    '/api/cases/:id/report',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        if (!isReportSigningKeyConfigured()) {
+          res.status(503).json({
+            error:
+              'REPORT_SIGNING_KEY is not configured on the server. Add an Ed25519 private key in Settings -> Secrets and restart the server.',
+            code: 'SIGNING_KEY_NOT_CONFIGURED',
+          });
+          return;
+        }
+
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          res.status(400).json({ error: 'Invalid case ID.' });
+          return;
+        }
+
+        const { cases, evidence, accessRequests, auditLogs } = await collections();
+        const found = await cases.findOne({ _id: new ObjectId(id) });
+        if (!found) {
+          res.status(404).json({ error: 'Case not found.' });
+          return;
+        }
+
+        const s = req.session!;
+        const generatedAt = new Date().toISOString();
+        const publicKeyInfo = getReportPublicKeyInfo();
+
+        // Log the report generation first so the timeline and audit chain snapshot include it.
+        await appendAuditLog({
+          action: 'REPORT_GENERATED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'case',
+          targetId: found.caseNumber,
+          details: `Generated Ed25519-signed PDF report (public key fingerprint ${publicKeyInfo.fingerprint.slice(0, 16)}...).`,
+        });
+
+        // Never read decrypted file bytes or ciphertext payloads into the report.
+        const evidenceItems = await evidence
+          .find(
+            { caseId: id },
+            {
+              projection: {
+                dataBase64: 0,
+                ciphertextBase64: 0,
+                ivBase64: 0,
+                authTagBase64: 0,
+              },
+            }
+          )
+          .sort({ uploadedAt: 1 })
+          .toArray();
+
+        const caseAccessRequests = await accessRequests
+          .find({ caseId: id })
+          .sort({ requestedAt: -1 })
+          .limit(500)
+          .toArray();
+
+        const escapedCaseNumber = found.caseNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const targetPattern = new RegExp(`^${escapedCaseNumber}(/|$)`);
+        const timelineEvents = await auditLogs
+          .find({ targetId: { $regex: targetPattern } })
+          .sort({ seq: 1 })
+          .limit(500)
+          .toArray();
+
+        const auditChain = await verifyAuditChain();
+
+        const pdfBuffer = await generateCaseReportPdf({
+          caseDoc: found,
+          evidenceItems,
+          timelineEvents,
+          accessRequests: caseAccessRequests,
+          auditChain,
+          generatedAt,
+          generatedByUsername: s.username,
+          generatedByName: s.displayName,
+          generatedByRole: s.role,
+          publicKeyFingerprint: publicKeyInfo.fingerprint,
+        });
+
+        // Sign the exact emitted PDF bytes using Ed25519.
+        const { signature } = signReportBuffer(pdfBuffer);
+        const pdfSha256 = sha256Hex(pdfBuffer);
+        const safeCaseNum = found.caseNumber.replace(/[^A-Za-z0-9_-]/g, '_');
+        const fileName = `ForensicChain-${safeCaseNum}-report.pdf`;
+        const sigFileName = `${fileName}.sig`;
+
+        res.json({
+          fileName,
+          sigFileName,
+          pdfSizeBytes: pdfBuffer.length,
+          pdfSha256,
+          signatureSizeBytes: signature.length,
+          algorithm: 'Ed25519',
+          publicKeyFingerprint: publicKeyInfo.fingerprint,
+          generatedAt,
+          pdfBase64: pdfBuffer.toString('base64'),
+          signatureBase64: signature.toString('base64'),
+        });
+      } catch (err) {
+        console.error('Generate report error:', err instanceof Error ? err.message : 'Unknown error');
+        res.status(500).json({ error: 'Failed to generate and sign PDF report.' });
+      }
+    }
+  );
+
+  // Verify an uploaded PDF report and its detached Ed25519 .sig file.
+  app.post(
+    '/api/reports/verify',
+    requireMongo,
+    requireAuth,
+    (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      reportVerifyUpload.fields([
+        { name: 'pdf', maxCount: 1 },
+        { name: 'signature', maxCount: 1 },
+      ])(req, res, (err: unknown) => {
+        if (err instanceof multer.MulterError) {
+          if (err.code === 'LIMIT_FILE_SIZE') {
+            res.status(400).json({ error: 'Uploaded file exceeds the 5 MB report limit.' });
+            return;
+          }
+          res.status(400).json({ error: 'Invalid upload payload.' });
+          return;
+        }
+        if (err) {
+          res.status(400).json({ error: 'Unable to read uploaded report files.' });
+          return;
+        }
+        next();
+      });
+    },
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        if (!isReportSigningKeyConfigured()) {
+          res.status(503).json({
+            error:
+              'REPORT_SIGNING_KEY is not configured on the server. Add an Ed25519 private key in Settings -> Secrets and restart the server.',
+            code: 'SIGNING_KEY_NOT_CONFIGURED',
+          });
+          return;
+        }
+
+        const files = req.files as
+          | { pdf?: Express.Multer.File[]; signature?: Express.Multer.File[] }
+          | undefined;
+        const pdfFile = files?.pdf?.[0];
+        const sigFile = files?.signature?.[0];
+
+        if (!pdfFile || !sigFile) {
+          res.status(400).json({
+            error: 'Upload both the PDF report file and its detached .sig signature file.',
+          });
+          return;
+        }
+
+        if (pdfFile.size === 0) {
+          res.status(400).json({ error: 'Uploaded PDF file is empty.' });
+          return;
+        }
+
+        if (sigFile.size > MAX_SIG_FILE_BYTES) {
+          res.status(400).json({ error: 'Signature file is unexpectedly large.' });
+          return;
+        }
+
+        const result = verifyReportSignature(pdfFile.buffer, sigFile.buffer);
+        const pdfSha256 = sha256Hex(pdfFile.buffer);
+        const verifiedAt = new Date().toISOString();
+        const status: 'VALID' | 'INVALID' = result.valid ? 'VALID' : 'INVALID';
+        const safePdfName = safeDownloadName(pdfFile.originalname || 'report.pdf');
+        const safeSigName = safeDownloadName(sigFile.originalname || 'report.pdf.sig');
+
+        const s = req.session!;
+        await appendAuditLog({
+          action: 'REPORT_VERIFIED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'case',
+          targetId: safePdfName,
+          details: `Verified report signature (${safeSigName}): ${status}. PDF SHA-256: ${pdfSha256}.`,
+        });
+
+        res.json({
+          valid: result.valid,
+          status,
+          reason: result.reason || null,
+          pdfFileName: safePdfName,
+          sigFileName: safeSigName,
+          pdfSizeBytes: pdfFile.size,
+          pdfSha256,
+          sigSizeBytes: sigFile.size,
+          algorithm: 'Ed25519',
+          publicKeyFingerprint: result.publicKeyInfo.fingerprint,
+          verifiedAt,
+        });
+      } catch (err) {
+        console.error('Verify report error:', err instanceof Error ? err.message : 'Unknown error');
+        res.status(500).json({ error: 'Failed to verify report signature.' });
+      }
+    }
+  );
 
   // Explicitly reject unknown /api/* routes with JSON 404.
   app.use('/api', (_req, res) => {

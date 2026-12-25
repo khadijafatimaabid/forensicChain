@@ -5,13 +5,23 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Shield, FolderOpen, ScrollText, LogOut, Menu, X, UserCheck } from 'lucide-react';
+import {
+  Shield,
+  FolderOpen,
+  ScrollText,
+  LogOut,
+  Menu,
+  X,
+  UserCheck,
+  FileCheck2,
+} from 'lucide-react';
 import { apiRequest, setAuthToken } from './api';
 import { AccessRequestsView } from './components/AccessRequestsView';
 import { AuditLogView } from './components/AuditLogView';
 import { CaseDetailView } from './components/CaseDetailView';
 import { CasesView } from './components/CasesView';
 import { LoginView } from './components/LoginView';
+import { VerifyReportView } from './components/VerifyReportView';
 import type {
   AccessRequestItem,
   AuditLogEntry,
@@ -20,7 +30,7 @@ import type {
   HealthStatus,
 } from './types';
 
-type ActiveView = 'cases' | 'case-detail' | 'requests' | 'audit';
+type ActiveView = 'cases' | 'case-detail' | 'requests' | 'audit' | 'verify-report';
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -149,6 +159,12 @@ export default function App() {
     loadAuditLogs();
   }
 
+  function navigateToVerifyReport() {
+    setActiveView('verify-report');
+    setSelectedCaseId(null);
+    setMobileMenuOpen(false);
+  }
+
   function openCase(caseId: string) {
     setSelectedCaseId(caseId);
     setActiveView('case-detail');
@@ -226,6 +242,18 @@ export default function App() {
           <ScrollText className="w-4 h-4 shrink-0" />
           <span>Audit Log</span>
         </button>
+
+        <button
+          onClick={navigateToVerifyReport}
+          className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+            activeView === 'verify-report'
+              ? 'bg-[#2563EB] text-white'
+              : 'text-[#9FB0D0] hover:bg-[#162449] hover:text-[#E6EDF7]'
+          }`}
+        >
+          <FileCheck2 className="w-4 h-4 shrink-0" />
+          <span>Verify report</span>
+        </button>
       </nav>
 
       <div className="p-4 border-t border-[#1F2F5C] space-y-3">
@@ -252,9 +280,11 @@ export default function App() {
   const sectionLabel =
     activeView === 'audit'
       ? 'Audit Log'
-      : activeView === 'requests'
-        ? 'Access Requests'
-        : 'Cases';
+      : activeView === 'verify-report'
+        ? 'Verify report'
+        : activeView === 'requests'
+          ? 'Access Requests'
+          : 'Cases';
 
   return (
     <div className="min-h-screen bg-[#0A1128] flex">
@@ -299,9 +329,11 @@ export default function App() {
                 onClick={
                   activeView === 'audit'
                     ? navigateToAudit
-                    : activeView === 'requests'
-                      ? navigateToRequests
-                      : navigateToCases
+                    : activeView === 'verify-report'
+                      ? navigateToVerifyReport
+                      : activeView === 'requests'
+                        ? navigateToRequests
+                        : navigateToCases
                 }
                 className="text-[#9FB0D0] hover:text-[#E6EDF7] font-medium whitespace-nowrap"
               >
@@ -376,6 +408,10 @@ export default function App() {
               error={auditError}
               onRefresh={loadAuditLogs}
             />
+          )}
+
+          {activeView === 'verify-report' && (
+            <VerifyReportView onVerified={loadAuditLogs} />
           )}
         </main>
       </div>

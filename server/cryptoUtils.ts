@@ -133,3 +133,172 @@ export function safeEqualHex(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
 }
+
+// ------------------------------------------------------------------
+// Phase 5: Ed25519 Report Signing & Verification (server-side only)
+// ------------------------------------------------------------------
+
+/** RFC 8410 ASN.1 PKCS#8 header wrapping a raw 32-byte Ed25519 private seed. */
+const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
+export const ED25519_SIGNATURE_LENGTH_BYTES = 64;
+
+/**
+ * Parse REPORT_SIGNING_KEY from process.env into an Ed25519 KeyObject.
+ * Supports:
+ *  - PKCS#8 PEM (with literal newlines or escaped "\\n" sequences)
+ *  - Base64-encoded PKCS#8 PEM or DER
+ *  - 64-character hex string (raw 32-byte Ed25519 private seed)
+ * Never logs, prints, or returns the private key material.
+ */
+function parseReportPrivateKey(raw: string | undefined): crypto.KeyObject | null {
+  if (!raw) return null;
+  let cleaned = raw.trim();
+  if (!cleaned) return null;
+
+  // Strip accidental surrounding quotes from secret panels.
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+
+  // Convert escaped "\n" sequences (common in single-line env vars) to real newlines.
+  const normalizedPem = cleaned.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').trim();
+
+  const candidates: Array<() => crypto.KeyObject> = [];
+
+  if (normalizedPem.includes('BEGIN PRIVATE KEY')) {
+    candidates.push(() =>
+      crypto.createPrivateKey({ key: normalizedPem, format: 'pem', type: 'pkcs8' })
+    );
+  }
+
+  if (/^[0-9a-fA-F]{64}$/.test(cleaned)) {
+    candidates.push(() => {
+      const der = Buffer.concat([ED25519_PKCS8_PREFIX, Buffer.from(cleaned, 'hex')]);
+      return crypto.createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
+    });
+  }
+
+  // Attempt base64-encoded PKCS#8 PEM or DER (strip whitespace first).
+  const compact = cleaned.replace(/\s+/g, '');
+  if (/^[A-Za-z0-9+/=]+$/.test(compact) && compact.length >= 44) {
+    const decoded = Buffer.from(compact, 'base64');
+    const decodedText = decoded.toString('utf8').trim();
+    if (decodedText.includes('BEGIN PRIVATE KEY')) {
+      candidates.push(() =>
+        crypto.createPrivateKey({ key: decodedText, format: 'pem', type: 'pkcs8' })
+      );
+    }
+    candidates.push(() =>
+      crypto.createPrivateKey({ key: decoded, format: 'der', type: 'pkcs8' })
+    );
+  }
+
+  for (const build of candidates) {
+    try {
+      const keyObj = build();
+      if (keyObj.type === 'private' && keyObj.asymmetricKeyType === 'ed25519') {
+        return keyObj;
+      }
+    } catch {
+      // Try next supported representation without logging sensitive input.
+    }
+  }
+
+  return null;
+}
+
+/** Check whether a valid Ed25519 REPORT_SIGNING_KEY secret is configured on the server. */
+export function isReportSigningKeyConfigured(): boolean {
+  return parseReportPrivateKey(process.env.REPORT_SIGNING_KEY) !== null;
+}
+
+function getReportPrivateKey(): crypto.KeyObject {
+  const key = parseReportPrivateKey(process.env.REPORT_SIGNING_KEY);
+  if (!key) {
+    throw new Error(
+      'REPORT_SIGNING_KEY secret is missing or is not a valid Ed25519 private key.'
+    );
+  }
+  return key;
+}
+
+export interface ReportPublicKeyInfo {
+  algorithm: 'Ed25519';
+  fingerprint: string;
+  publicKeyPem: string;
+}
+
+/** Derive the public key and SHA-256 SPKI fingerprint from REPORT_SIGNING_KEY (safe to expose). */
+export function getReportPublicKeyInfo(): ReportPublicKeyInfo {
+  const privateKey = getReportPrivateKey();
+  const publicKey = crypto.createPublicKey(privateKey);
+  const spkiDer = publicKey.export({ format: 'der', type: 'spki' });
+  const publicKeyPem = publicKey.export({ format: 'pem', type: 'spki' }).toString();
+  return {
+    algorithm: 'Ed25519',
+    fingerprint: sha256Hex(spkiDer),
+    publicKeyPem,
+  };
+}
+
+/** Sign the exact PDF byte buffer using Ed25519 and return the 64-byte raw detached signature. */
+export function signReportBuffer(pdfBuffer: Buffer): {
+  signature: Buffer;
+  publicKeyInfo: ReportPublicKeyInfo;
+} {
+  const privateKey = getReportPrivateKey();
+  const signature = crypto.sign(null, pdfBuffer, privateKey);
+  const publicKey = crypto.createPublicKey(privateKey);
+  const spkiDer = publicKey.export({ format: 'der', type: 'spki' });
+  const publicKeyPem = publicKey.export({ format: 'pem', type: 'spki' }).toString();
+
+  return {
+    signature,
+    publicKeyInfo: {
+      algorithm: 'Ed25519',
+      fingerprint: sha256Hex(spkiDer),
+      publicKeyPem,
+    },
+  };
+}
+
+/** Verify a detached 64-byte Ed25519 signature against the exact uploaded PDF bytes. */
+export function verifyReportSignature(
+  pdfBuffer: Buffer,
+  signatureBuffer: Buffer
+): {
+  valid: boolean;
+  reason?: string;
+  publicKeyInfo: ReportPublicKeyInfo;
+} {
+  const privateKey = getReportPrivateKey();
+  const publicKey = crypto.createPublicKey(privateKey);
+  const spkiDer = publicKey.export({ format: 'der', type: 'spki' });
+  const publicKeyPem = publicKey.export({ format: 'pem', type: 'spki' }).toString();
+  const publicKeyInfo: ReportPublicKeyInfo = {
+    algorithm: 'Ed25519',
+    fingerprint: sha256Hex(spkiDer),
+    publicKeyPem,
+  };
+
+  if (signatureBuffer.length !== ED25519_SIGNATURE_LENGTH_BYTES) {
+    return {
+      valid: false,
+      reason: `Signature file must be exactly ${ED25519_SIGNATURE_LENGTH_BYTES} bytes (received ${signatureBuffer.length} bytes).`,
+      publicKeyInfo,
+    };
+  }
+
+  const valid = crypto.verify(null, pdfBuffer, publicKey, signatureBuffer);
+  return {
+    valid,
+    reason: valid
+      ? undefined
+      : 'Cryptographic signature does not match the uploaded PDF bytes under this server’s Ed25519 public key.',
+    publicKeyInfo,
+  };
+}
+

@@ -37,6 +37,8 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   ACCESS_REJECTED: 'Access rejected',
   EVIDENCE_ACCESSED: 'Evidence accessed',
   ACCESS_DENIED: 'Access denied',
+  REPORT_GENERATED: 'Report generated',
+  REPORT_VERIFIED: 'Report verified',
 };
 
 function actionTextClass(action: AuditAction): string {
@@ -48,7 +50,11 @@ function actionTextClass(action: AuditAction): string {
   ) {
     return 'text-red-400 font-medium';
   }
-  if (action === 'INTEGRITY_VERIFIED' || action === 'ACCESS_APPROVED') {
+  if (
+    action === 'INTEGRITY_VERIFIED' ||
+    action === 'ACCESS_APPROVED' ||
+    action === 'REPORT_VERIFIED'
+  ) {
     return 'text-emerald-400 font-medium';
   }
   if (action === 'ACCESS_REQUESTED') {
