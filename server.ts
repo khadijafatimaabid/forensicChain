@@ -1,0 +1,786 @@
+/**
+ * ForensicChain - Node.js / Express Backend Server (Phase 1)
+ *
+ * Security design:
+ *  - All MongoDB Atlas access lives exclusively on this server (MONGODB_URI secret).
+ *  - Passwords are stored and verified using bcrypt (cost 12).
+ *  - Sessions use random opaque Bearer tokens stored hashed (SHA-256) in MongoDB.
+ *  - File uploads are capped at 500 KB, stored in MongoDB, and hashed with SHA-256 server-side.
+ *  - Every protected endpoint validates authentication and role permissions on the server.
+ *  - Audit logs are strictly append-only (no update/delete routes exist).
+ */
+
+import bcrypt from 'bcryptjs';
+import dotenv from 'dotenv';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { ObjectId } from 'mongodb';
+import multer from 'multer';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createServer as createViteServer } from 'vite';
+import { appendAuditLog, verifyAuditChain } from './server/audit.ts';
+import { generateSessionToken, safeEqualHex, sha256Hex } from './server/cryptoUtils.ts';
+import {
+  collections,
+  getDb,
+  isMongoConfigured,
+  type CaseStatus,
+  type SessionDoc,
+} from './server/db.ts';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const MAX_FILE_SIZE_BYTES = 500 * 1024; // 500 KB strict limit
+const SESSION_DURATION_MS = 12 * 60 * 60 * 1000; // 12 hours
+const VALID_CASE_STATUSES: CaseStatus[] = ['Open', 'Under Review', 'Closed'];
+
+// Attach authenticated session to Express Request objects.
+interface AuthenticatedRequest extends Request {
+  session?: SessionDoc;
+}
+
+// Configure multer in memory storage so uploaded bytes never touch the local disk.
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_FILE_SIZE_BYTES,
+    files: 1,
+  },
+});
+
+/** Sanitize a filename before sending it in Content-Disposition header. */
+function safeDownloadName(rawName: string): string {
+  const base = path.basename(rawName).replace(/[\r\n"\\/:*?<>|]/g, '_').trim();
+  return base.slice(0, 180) || 'evidence.bin';
+}
+
+/** Validate a non-empty string input with strict length bounds (blocks NoSQL object injection). */
+function readStringField(value: unknown, maxLen: number): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > maxLen) return null;
+  return trimmed;
+}
+
+/** Guard route handler when MONGODB_URI is missing so the user receives a clear message. */
+function requireMongo(_req: Request, res: Response, next: NextFunction): void {
+  if (!isMongoConfigured()) {
+    res.status(503).json({
+      error: 'MongoDB Atlas is not configured yet. Add the MONGODB_URI secret in Settings -> Secrets and restart the server.',
+      code: 'MONGODB_NOT_CONFIGURED',
+    });
+    return;
+  }
+  next();
+}
+
+/** Authenticate incoming Bearer token against hashed session records in MongoDB. */
+async function requireAuth(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'Authentication required. Please sign in.' });
+      return;
+    }
+
+    const token = authHeader.slice('Bearer '.length).trim();
+    if (!token || token.length > 256) {
+      res.status(401).json({ error: 'Invalid session token.' });
+      return;
+    }
+
+    const tokenHash = sha256Hex(token);
+    const { sessions } = await collections();
+    const session = await sessions.findOne({ tokenHash });
+
+    if (!session || session.expiresAt.getTime() <= Date.now()) {
+      res.status(401).json({ error: 'Session expired. Please sign in again.' });
+      return;
+    }
+
+    req.session = session;
+    next();
+  } catch (err) {
+    console.error('Auth middleware error:', err);
+    res.status(500).json({ error: 'Unable to verify session.' });
+  }
+}
+
+/** Restrict a route to users with the admin role. */
+function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  if (!req.session || req.session.role !== 'admin') {
+    res.status(403).json({ error: 'Admin permission is required for this action.' });
+    return;
+  }
+  next();
+}
+
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', 1);
+
+  // Baseline security headers (avoid X-Frame-Options because AI Studio renders in an iframe).
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
+
+  app.use(express.json({ limit: '100kb' }));
+
+  // ------------------------------------------------------------------
+  // 1. Database readiness check (never leaks secrets or URI)
+  // ------------------------------------------------------------------
+  app.get('/api/health', async (_req, res) => {
+    if (!isMongoConfigured()) {
+      res.json({ configured: false, connected: false });
+      return;
+    }
+    try {
+      const db = await getDb();
+      await db.command({ ping: 1 });
+      res.json({ configured: true, connected: true });
+    } catch (err) {
+      console.error('MongoDB health ping failed:', err instanceof Error ? err.message : err);
+      res.status(503).json({
+        configured: true,
+        connected: false,
+        error: 'Unable to reach MongoDB Atlas. Check MONGODB_URI and Atlas Network Access rules.',
+      });
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // 2. Authentication (bcrypt passwords + opaque MongoDB sessions)
+  // ------------------------------------------------------------------
+  app.post('/api/auth/login', requireMongo, async (req, res) => {
+    try {
+      const usernameRaw = readStringField(req.body?.username, 64);
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+      if (!usernameRaw || !password || password.length > 200) {
+        res.status(400).json({ error: 'Enter both username and password.' });
+        return;
+      }
+
+      const username = usernameRaw.toLowerCase();
+      const { users, sessions } = await collections();
+      const user = await users.findOne({ username });
+
+      const validPassword = user ? await bcrypt.compare(password, user.passwordHash) : false;
+
+      if (!user || !validPassword) {
+        await appendAuditLog({
+          action: 'LOGIN_FAILED',
+          actorUsername: username,
+          actorRole: 'unknown',
+          targetType: 'auth',
+          targetId: username,
+          details: 'Invalid username or password attempt.',
+        });
+        res.status(401).json({ error: 'Invalid username or password.' });
+        return;
+      }
+
+      const rawToken = generateSessionToken();
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + SESSION_DURATION_MS);
+
+      await sessions.insertOne({
+        tokenHash: sha256Hex(rawToken),
+        userId: user._id!.toHexString(),
+        username: user.username,
+        displayName: user.displayName,
+        badgeNumber: user.badgeNumber,
+        role: user.role,
+        createdAt: now,
+        expiresAt,
+      });
+
+      await appendAuditLog({
+        action: 'LOGIN_SUCCESS',
+        actorUsername: user.username,
+        actorRole: user.role,
+        targetType: 'auth',
+        targetId: user.username,
+        details: `${user.displayName} (${user.badgeNumber}) signed in.`,
+      });
+
+      res.json({
+        token: rawToken,
+        user: {
+          username: user.username,
+          displayName: user.displayName,
+          badgeNumber: user.badgeNumber,
+          role: user.role,
+        },
+      });
+    } catch (err) {
+      console.error('Login error:', err);
+      res.status(500).json({ error: 'Sign-in failed on the server.' });
+    }
+  });
+
+  app.get('/api/auth/me', requireMongo, requireAuth, (req: AuthenticatedRequest, res) => {
+    const s = req.session!;
+    res.json({
+      user: {
+        username: s.username,
+        displayName: s.displayName,
+        badgeNumber: s.badgeNumber,
+        role: s.role,
+      },
+    });
+  });
+
+  app.post('/api/auth/logout', requireMongo, requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const s = req.session!;
+      const { sessions } = await collections();
+      await sessions.deleteOne({ tokenHash: s.tokenHash });
+
+      await appendAuditLog({
+        action: 'LOGOUT',
+        actorUsername: s.username,
+        actorRole: s.role,
+        targetType: 'auth',
+        targetId: s.username,
+        details: `${s.displayName} signed out.`,
+      });
+
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('Logout error:', err);
+      res.status(500).json({ error: 'Sign-out failed.' });
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // 3. Cases (create, list, view detail with evidence summary)
+  // ------------------------------------------------------------------
+  app.get('/api/cases', requireMongo, requireAuth, async (_req, res) => {
+    try {
+      const { cases, evidence } = await collections();
+      const caseList = await cases.find().sort({ createdAt: -1 }).limit(200).toArray();
+
+      // Count evidence items per case in a single aggregation query.
+      const counts = await evidence
+        .aggregate<{ _id: string; count: number; tampered: number }>([
+          {
+            $group: {
+              _id: '$caseId',
+              count: { $sum: 1 },
+              tampered: {
+                $sum: { $cond: [{ $eq: ['$lastVerifyStatus', 'TAMPERED'] }, 1, 0] },
+              },
+            },
+          },
+        ])
+        .toArray();
+
+      const countMap = new Map(counts.map((c) => [c._id, c]));
+
+      res.json({
+        cases: caseList.map((c) => {
+          const id = c._id!.toHexString();
+          const stats = countMap.get(id);
+          return {
+            id,
+            caseNumber: c.caseNumber,
+            title: c.title,
+            description: c.description,
+            status: c.status,
+            incidentDate: c.incidentDate,
+            createdByUsername: c.createdByUsername,
+            createdByName: c.createdByName,
+            createdAt: c.createdAt,
+            evidenceCount: stats?.count ?? 0,
+            tamperedCount: stats?.tampered ?? 0,
+          };
+        }),
+      });
+    } catch (err) {
+      console.error('List cases error:', err);
+      res.status(500).json({ error: 'Failed to load cases.' });
+    }
+  });
+
+  app.post('/api/cases', requireMongo, requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const caseNumber = readStringField(req.body?.caseNumber, 40);
+      const title = readStringField(req.body?.title, 120);
+      const description = readStringField(req.body?.description, 2000);
+      const incidentDate = readStringField(req.body?.incidentDate, 20);
+      const statusRaw = typeof req.body?.status === 'string' ? req.body.status.trim() : 'Open';
+
+      if (!caseNumber || !/^[A-Za-z0-9_-]+$/.test(caseNumber)) {
+        res.status(400).json({
+          error: 'Case number is required and may only contain letters, numbers, hyphens, and underscores.',
+        });
+        return;
+      }
+      if (!title) {
+        res.status(400).json({ error: 'Case title is required (max 120 characters).' });
+        return;
+      }
+      if (!description) {
+        res.status(400).json({ error: 'Case description is required (max 2000 characters).' });
+        return;
+      }
+      if (!incidentDate || !/^\d{4}-\d{2}-\d{2}$/.test(incidentDate)) {
+        res.status(400).json({ error: 'Incident date must be in YYYY-MM-DD format.' });
+        return;
+      }
+      if (!VALID_CASE_STATUSES.includes(statusRaw as CaseStatus)) {
+        res.status(400).json({ error: 'Invalid case status.' });
+        return;
+      }
+
+      const { cases } = await collections();
+      const s = req.session!;
+      const now = new Date().toISOString();
+
+      const duplicate = await cases.findOne({ caseNumber: caseNumber.toUpperCase() });
+      if (duplicate) {
+        res.status(409).json({ error: `Case number "${caseNumber.toUpperCase()}" already exists.` });
+        return;
+      }
+
+      const doc = {
+        caseNumber: caseNumber.toUpperCase(),
+        title,
+        description,
+        status: statusRaw as CaseStatus,
+        incidentDate,
+        createdByUsername: s.username,
+        createdByName: s.displayName,
+        createdAt: now,
+      };
+
+      const insertResult = await cases.insertOne(doc);
+      const id = insertResult.insertedId.toHexString();
+
+      await appendAuditLog({
+        action: 'CASE_CREATED',
+        actorUsername: s.username,
+        actorRole: s.role,
+        targetType: 'case',
+        targetId: doc.caseNumber,
+        details: `Created case "${doc.title}" (${doc.status}, incident date ${doc.incidentDate}).`,
+      });
+
+      res.status(201).json({
+        caseItem: {
+          id,
+          ...doc,
+          evidenceCount: 0,
+          tamperedCount: 0,
+        },
+      });
+    } catch (err) {
+      console.error('Create case error:', err);
+      res.status(500).json({ error: 'Failed to create case.' });
+    }
+  });
+
+  app.get('/api/cases/:id', requireMongo, requireAuth, async (req, res) => {
+    try {
+      const id = req.params.id;
+      if (!ObjectId.isValid(id)) {
+        res.status(400).json({ error: 'Invalid case ID.' });
+        return;
+      }
+
+      const { cases, evidence } = await collections();
+      const found = await cases.findOne({ _id: new ObjectId(id) });
+      if (!found) {
+        res.status(404).json({ error: 'Case not found.' });
+        return;
+      }
+
+      // Exclude raw base64 bytes from the listing response to keep payloads fast.
+      const evidenceDocs = await evidence
+        .find({ caseId: id }, { projection: { dataBase64: 0 } })
+        .sort({ uploadedAt: -1 })
+        .toArray();
+
+      res.json({
+        caseItem: {
+          id: found._id!.toHexString(),
+          caseNumber: found.caseNumber,
+          title: found.title,
+          description: found.description,
+          status: found.status,
+          incidentDate: found.incidentDate,
+          createdByUsername: found.createdByUsername,
+          createdByName: found.createdByName,
+          createdAt: found.createdAt,
+        },
+        evidence: evidenceDocs.map((e) => ({
+          id: e._id!.toHexString(),
+          caseId: e.caseId,
+          caseNumber: e.caseNumber,
+          fileName: e.fileName,
+          mimeType: e.mimeType,
+          sizeBytes: e.sizeBytes,
+          sha256Hash: e.sha256Hash,
+          uploadedByUsername: e.uploadedByUsername,
+          uploadedByName: e.uploadedByName,
+          uploadedAt: e.uploadedAt,
+          lastVerifiedAt: e.lastVerifiedAt,
+          lastVerifyStatus: e.lastVerifyStatus,
+          tamperedCount: e.tamperedCount,
+        })),
+      });
+    } catch (err) {
+      console.error('Get case detail error:', err);
+      res.status(500).json({ error: 'Failed to load case details.' });
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // 4. Evidence upload (max 500 KB), download, verify, simulate tamper
+  // ------------------------------------------------------------------
+  app.post(
+    '/api/cases/:id/evidence',
+    requireMongo,
+    requireAuth,
+    (req, res, next) => {
+      upload.single('file')(req, res, (err: unknown) => {
+        if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+          res.status(413).json({
+            error: 'File exceeds the 500 KB maximum size limit.',
+          });
+          return;
+        }
+        if (err) {
+          res.status(400).json({ error: 'Invalid file upload request.' });
+          return;
+        }
+        next();
+      });
+    },
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const caseId = req.params.id;
+        if (!ObjectId.isValid(caseId)) {
+          res.status(400).json({ error: 'Invalid case ID.' });
+          return;
+        }
+
+        const file = req.file;
+        if (!file || file.buffer.length === 0) {
+          res.status(400).json({ error: 'Please select a non-empty file (up to 500 KB).' });
+          return;
+        }
+
+        if (file.buffer.length > MAX_FILE_SIZE_BYTES) {
+          res.status(413).json({ error: 'File exceeds the 500 KB maximum size limit.' });
+          return;
+        }
+
+        const { cases, evidence } = await collections();
+        const caseDoc = await cases.findOne({ _id: new ObjectId(caseId) });
+        if (!caseDoc) {
+          res.status(404).json({ error: 'Parent case not found.' });
+          return;
+        }
+
+        const s = req.session!;
+        const sha256Hash = sha256Hex(file.buffer);
+        const cleanName = safeDownloadName(file.originalname);
+        const mimeType =
+          typeof file.mimetype === 'string' && file.mimetype.length <= 120
+            ? file.mimetype
+            : 'application/octet-stream';
+        const uploadedAt = new Date().toISOString();
+
+        const doc = {
+          caseId,
+          caseNumber: caseDoc.caseNumber,
+          fileName: cleanName,
+          mimeType,
+          sizeBytes: file.buffer.length,
+          dataBase64: file.buffer.toString('base64'),
+          sha256Hash,
+          uploadedByUsername: s.username,
+          uploadedByName: s.displayName,
+          uploadedAt,
+          lastVerifiedAt: null,
+          lastVerifyStatus: null,
+          tamperedCount: 0,
+        };
+
+        const insertResult = await evidence.insertOne(doc);
+        const id = insertResult.insertedId.toHexString();
+
+        await appendAuditLog({
+          action: 'EVIDENCE_UPLOADED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'evidence',
+          targetId: `${caseDoc.caseNumber}/${cleanName}`,
+          details: `Uploaded ${cleanName} (${file.buffer.length} bytes, ${mimeType}). SHA-256: ${sha256Hash.slice(0, 16)}...`,
+        });
+
+        res.status(201).json({
+          evidenceItem: {
+            id,
+            caseId: doc.caseId,
+            caseNumber: doc.caseNumber,
+            fileName: doc.fileName,
+            mimeType: doc.mimeType,
+            sizeBytes: doc.sizeBytes,
+            sha256Hash: doc.sha256Hash,
+            uploadedByUsername: doc.uploadedByUsername,
+            uploadedByName: doc.uploadedByName,
+            uploadedAt: doc.uploadedAt,
+            lastVerifiedAt: doc.lastVerifiedAt,
+            lastVerifyStatus: doc.lastVerifyStatus,
+            tamperedCount: doc.tamperedCount,
+          },
+        });
+      } catch (err) {
+        console.error('Upload evidence error:', err);
+        res.status(500).json({ error: 'Failed to store evidence file.' });
+      }
+    }
+  );
+
+  app.get('/api/evidence/:id/download', requireMongo, requireAuth, async (req, res) => {
+    try {
+      const id = req.params.id;
+      if (!ObjectId.isValid(id)) {
+        res.status(400).json({ error: 'Invalid evidence ID.' });
+        return;
+      }
+
+      const { evidence } = await collections();
+      const item = await evidence.findOne({ _id: new ObjectId(id) });
+      if (!item) {
+        res.status(404).json({ error: 'Evidence item not found.' });
+        return;
+      }
+
+      const fileBuffer = Buffer.from(item.dataBase64, 'base64');
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${safeDownloadName(item.fileName)}"`
+      );
+      res.setHeader('Content-Length', String(fileBuffer.length));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(fileBuffer);
+    } catch (err) {
+      console.error('Download evidence error:', err);
+      res.status(500).json({ error: 'Failed to download evidence file.' });
+    }
+  });
+
+  app.post(
+    '/api/evidence/:id/verify',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          res.status(400).json({ error: 'Invalid evidence ID.' });
+          return;
+        }
+
+        const { evidence } = await collections();
+        const item = await evidence.findOne({ _id: new ObjectId(id) });
+        if (!item) {
+          res.status(404).json({ error: 'Evidence item not found.' });
+          return;
+        }
+
+        const storedBytes = Buffer.from(item.dataBase64, 'base64');
+        const computedHash = sha256Hex(storedBytes);
+        const status: 'MATCH' | 'TAMPERED' = safeEqualHex(computedHash, item.sha256Hash)
+          ? 'MATCH'
+          : 'TAMPERED';
+        const verifiedAt = new Date().toISOString();
+
+        await evidence.updateOne(
+          { _id: item._id },
+          {
+            $set: {
+              lastVerifiedAt: verifiedAt,
+              lastVerifyStatus: status,
+            },
+          }
+        );
+
+        const s = req.session!;
+        await appendAuditLog({
+          action: 'INTEGRITY_VERIFIED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'evidence',
+          targetId: `${item.caseNumber}/${item.fileName}`,
+          details: `Integrity check result: ${status}. Original: ${item.sha256Hash.slice(0, 16)}..., Recalculated: ${computedHash.slice(0, 16)}...`,
+        });
+
+        res.json({
+          id,
+          status,
+          originalHash: item.sha256Hash,
+          computedHash,
+          verifiedAt,
+        });
+      } catch (err) {
+        console.error('Verify integrity error:', err);
+        res.status(500).json({ error: 'Failed to verify evidence integrity.' });
+      }
+    }
+  );
+
+  // Admin-only demo action: flips one byte in the stored file without touching the saved hash.
+  app.post(
+    '/api/evidence/:id/simulate-tamper',
+    requireMongo,
+    requireAuth,
+    requireAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          res.status(400).json({ error: 'Invalid evidence ID.' });
+          return;
+        }
+
+        const { evidence } = await collections();
+        const item = await evidence.findOne({ _id: new ObjectId(id) });
+        if (!item) {
+          res.status(404).json({ error: 'Evidence item not found.' });
+          return;
+        }
+
+        const bytes = Buffer.from(item.dataBase64, 'base64');
+        if (bytes.length === 0) {
+          res.status(400).json({ error: 'Evidence file has no bytes to modify.' });
+          return;
+        }
+
+        // XOR the first byte with 0xFF so the stored file changes deterministically.
+        bytes[0] = bytes[0] ^ 0xff;
+        const tamperedBase64 = bytes.toString('base64');
+
+        await evidence.updateOne(
+          { _id: item._id },
+          {
+            $set: { dataBase64: tamperedBase64 },
+            $inc: { tamperedCount: 1 },
+          }
+        );
+
+        const s = req.session!;
+        await appendAuditLog({
+          action: 'TAMPER_SIMULATED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'evidence',
+          targetId: `${item.caseNumber}/${item.fileName}`,
+          details: 'Admin simulated byte-level file tampering for demo verification (1 byte altered in stored payload).',
+        });
+
+        res.json({
+          ok: true,
+          id,
+          tamperedCount: item.tamperedCount + 1,
+          message: 'One byte of the stored file was modified. Click "Verify integrity" to detect the mismatch.',
+        });
+      } catch (err) {
+        console.error('Simulate tamper error:', err);
+        res.status(500).json({ error: 'Failed to simulate tampering.' });
+      }
+    }
+  );
+
+  // ------------------------------------------------------------------
+  // 5. Audit Log (strictly read-only + hash chain verification)
+  // ------------------------------------------------------------------
+  app.get('/api/audit-logs', requireMongo, requireAuth, async (_req, res) => {
+    try {
+      const { auditLogs } = await collections();
+      const entries = await auditLogs.find().sort({ seq: -1 }).limit(500).toArray();
+
+      res.json({
+        entries: entries.map((e) => ({
+          id: e._id!.toHexString(),
+          seq: e.seq,
+          timestamp: e.timestamp,
+          action: e.action,
+          actorUsername: e.actorUsername,
+          actorRole: e.actorRole,
+          targetType: e.targetType,
+          targetId: e.targetId,
+          details: e.details,
+          prevHash: e.prevHash,
+          entryHash: e.entryHash,
+        })),
+      });
+    } catch (err) {
+      console.error('List audit logs error:', err);
+      res.status(500).json({ error: 'Failed to load audit log.' });
+    }
+  });
+
+  app.post('/api/audit-logs/verify', requireMongo, requireAuth, async (_req, res) => {
+    try {
+      const result = await verifyAuditChain();
+      res.json(result);
+    } catch (err) {
+      console.error('Verify audit chain error:', err);
+      res.status(500).json({ error: 'Failed to verify audit log chain.' });
+    }
+  });
+
+  // Explicitly reject unknown /api/* routes with JSON 404.
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // ------------------------------------------------------------------
+  // Frontend serving (Vite dev middleware in dev, static dist in prod)
+  // ------------------------------------------------------------------
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!isProd) {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    if (fs.existsSync(distDir)) {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`ForensicChain server running on http://0.0.0.0:${PORT}`);
+    if (!isMongoConfigured()) {
+      console.warn('MONGODB_URI is not set. Add it in Secrets to enable database routes.');
+    }
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Fatal server startup error:', err);
+  process.exit(1);
+});

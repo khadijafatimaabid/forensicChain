@@ -1,0 +1,6 @@
+{
+  "name": "ForensicChain",
+  "description": "Digital evidence and chain of custody management system with SHA-256 integrity verification and tamper-evident audit logging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
