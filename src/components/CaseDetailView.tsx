@@ -1,7 +1,7 @@
 /**
  * Case detail view with 500 KB evidence upload, AES-256-GCM encryption indicator,
  * SHA-256 display, Verify Integrity check, admin-only Simulate Tampering,
- * Phase 3 two-officer access approval gating for Open, Download & Metadata/EXIF,
+ * Phase 3 admin access approval gating for Open, Download & Metadata/EXIF,
  * and Phase 4 chronological Case Timeline from the audit log.
  */
 
@@ -59,6 +59,8 @@ const TIMELINE_ACTION_LABELS: Record<AuditAction, string> = {
   ACCESS_DENIED: 'Access denied',
   REPORT_GENERATED: 'Report generated',
   REPORT_VERIFIED: 'Report verified',
+  USER_REGISTERED: 'Account registered',
+  USER_ACTIVATED: 'Account activated',
 };
 
 function timelineActionClass(action: AuditAction): string {
@@ -73,11 +75,12 @@ function timelineActionClass(action: AuditAction): string {
   if (
     action === 'INTEGRITY_VERIFIED' ||
     action === 'ACCESS_APPROVED' ||
-    action === 'REPORT_VERIFIED'
+    action === 'REPORT_VERIFIED' ||
+    action === 'USER_ACTIVATED'
   ) {
     return 'text-emerald-400 font-medium';
   }
-  if (action === 'ACCESS_REQUESTED') {
+  if (action === 'ACCESS_REQUESTED' || action === 'USER_REGISTERED') {
     return 'text-amber-400 font-medium';
   }
   return 'text-[#E6EDF7] font-medium';
@@ -124,7 +127,7 @@ export function CaseDetailView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Phase 3 two-officer access request & safe preview modal state
+  // Admin access request & safe preview modal state
   const [requestAccessItem, setRequestAccessItem] = useState<EvidenceItem | null>(null);
   const [requestReason, setRequestReason] = useState('');
   const [requestSubmitting, setRequestSubmitting] = useState(false);
@@ -352,7 +355,7 @@ export function CaseDetailView({
         )
       );
       setUploadMessage(
-        `Access request submitted for "${requestAccessItem.fileName}". Another officer must approve it.`
+        `Access request submitted for "${requestAccessItem.fileName}". An administrator must approve it.`
       );
       setRequestAccessItem(null);
       setRequestReason('');
@@ -662,7 +665,9 @@ export function CaseDetailView({
             </span>
           </h2>
           <p className="text-xs text-[#9FB0D0]">
-            Opening or downloading requires peer approval (expires after 15 minutes).
+            {user.role === 'admin'
+              ? 'Admins review access requests and cannot request, open, or download evidence.'
+              : 'Opening, viewing metadata, or downloading requires admin approval (expires after 15 minutes).'}
           </p>
         </div>
 
@@ -720,39 +725,42 @@ export function CaseDetailView({
                         </span>
                       </div>
 
-                      {/* Access approval state text */}
-                      <div className="text-xs pt-0.5">
-                        {liveAccess.status === 'APPROVED' && (
-                          <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-                            <Clock className="w-3.5 h-3.5" />
-                            Access approved
-                            {item.myAccess?.reviewedByName
-                              ? ` by ${item.myAccess.reviewedByName}`
-                              : ''}{' '}
-                            · expires in{' '}
-                            <span className="font-mono tabular-nums">
-                              {formatCountdown(liveAccess.remainingSeconds)}
+                      {/* Access approval state text (officers only; admins review requests) */}
+                      {user.role !== 'admin' && (
+                        <div className="text-xs pt-0.5">
+                          {liveAccess.status === 'APPROVED' && (
+                            <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+                              <Clock className="w-3.5 h-3.5" />
+                              Access approved
+                              {item.myAccess?.reviewedByName
+                                ? ` by ${item.myAccess.reviewedByName}`
+                                : ''}{' '}
+                              · expires in{' '}
+                              <span className="font-mono tabular-nums">
+                                {formatCountdown(liveAccess.remainingSeconds)}
+                              </span>
                             </span>
-                          </span>
-                        )}
-                        {liveAccess.status === 'PENDING' && (
-                          <span className="inline-flex items-center gap-1.5 text-amber-400 font-medium">
-                            <Clock className="w-3.5 h-3.5" />
-                            Access request pending review by another officer
-                          </span>
-                        )}
-                        {liveAccess.status === 'REJECTED' && (
-                          <span className="text-red-400">
-                            Last request rejected
-                            {item.myAccess?.reviewNote ? `: "${item.myAccess.reviewNote}"` : ''}
-                          </span>
-                        )}
-                        {liveAccess.status === 'EXPIRED' && (
-                          <span className="text-[#9FB0D0]">
-                            Previous 15-minute access approval expired — request again to open or download
-                          </span>
-                        )}
-                      </div>
+                          )}
+                          {liveAccess.status === 'PENDING' && (
+                            <span className="inline-flex items-center gap-1.5 text-amber-400 font-medium">
+                              <Clock className="w-3.5 h-3.5" />
+                              Access request pending admin approval
+                            </span>
+                          )}
+                          {liveAccess.status === 'REJECTED' && (
+                            <span className="text-red-400">
+                              Last request rejected
+                              {item.myAccess?.reviewNote ? `: "${item.myAccess.reviewNote}"` : ''}
+                            </span>
+                          )}
+                          {liveAccess.status === 'EXPIRED' && (
+                            <span className="text-[#9FB0D0]">
+                              Previous 15-minute access approval expired — request again to open or
+                              download
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Item Actions */}
@@ -766,53 +774,55 @@ export function CaseDetailView({
                         <span>{isVerifying ? 'Checking...' : 'Verify integrity'}</span>
                       </button>
 
-                      {liveAccess.status === 'APPROVED' ? (
-                        <>
-                          <button
-                            onClick={() => handleOpenPreview(item)}
-                            disabled={openingId === item.id}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-emerald-300 border border-emerald-500/40 text-xs font-medium rounded-md transition-colors whitespace-nowrap"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>{openingId === item.id ? 'Opening...' : 'Open'}</span>
-                          </button>
+                      {user.role !== 'admin' && (
+                        liveAccess.status === 'APPROVED' ? (
+                          <>
+                            <button
+                              onClick={() => handleOpenPreview(item)}
+                              disabled={openingId === item.id}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-emerald-300 border border-emerald-500/40 text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>{openingId === item.id ? 'Opening...' : 'Open'}</span>
+                            </button>
 
+                            <button
+                              onClick={() => handleOpenMetadata(item)}
+                              disabled={metadataLoadingId === item.id}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                            >
+                              <FileSearch className="w-3.5 h-3.5" />
+                              <span>
+                                {metadataLoadingId === item.id ? 'Reading...' : 'Metadata & EXIF'}
+                              </span>
+                            </button>
+
+                            <button
+                              onClick={() => handleDownload(item)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download</span>
+                            </button>
+                          </>
+                        ) : (
                           <button
-                            onClick={() => handleOpenMetadata(item)}
-                            disabled={metadataLoadingId === item.id}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
+                            onClick={() => {
+                              setRequestError(null);
+                              setRequestReason('');
+                              setRequestAccessItem(item);
+                            }}
+                            disabled={liveAccess.status === 'PENDING'}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] disabled:opacity-60 disabled:cursor-not-allowed text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
                           >
-                            <FileSearch className="w-3.5 h-3.5" />
+                            <Lock className="w-3.5 h-3.5 text-amber-400" />
                             <span>
-                              {metadataLoadingId === item.id ? 'Reading...' : 'Metadata & EXIF'}
+                              {liveAccess.status === 'PENDING'
+                                ? 'Awaiting approval'
+                                : 'Request access'}
                             </span>
                           </button>
-
-                          <button
-                            onClick={() => handleDownload(item)}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>Download</span>
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          onClick={() => {
-                            setRequestError(null);
-                            setRequestReason('');
-                            setRequestAccessItem(item);
-                          }}
-                          disabled={liveAccess.status === 'PENDING'}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0A1128] hover:bg-[#162449] disabled:opacity-60 disabled:cursor-not-allowed text-[#E6EDF7] border border-[#1F2F5C] text-xs font-medium rounded-md transition-colors whitespace-nowrap"
-                        >
-                          <Lock className="w-3.5 h-3.5 text-amber-400" />
-                          <span>
-                            {liveAccess.status === 'PENDING'
-                              ? 'Awaiting approval'
-                              : 'Request access'}
-                          </span>
-                        </button>
+                        )
                       )}
 
                       {user.role === 'admin' && (
@@ -1036,9 +1046,9 @@ export function CaseDetailView({
                 Request Evidence Access
               </h3>
               <p className="text-xs text-[#9FB0D0] mt-1.5 leading-relaxed">
-                A different officer must approve access to{' '}
+                An administrator must approve access to{' '}
                 <span className="font-semibold text-[#E6EDF7]">{requestAccessItem.fileName}</span>.
-                Once approved, you can open or download it for 15 minutes.
+                Once approved, you can open, view metadata, or download it for 15 minutes.
               </p>
             </div>
 

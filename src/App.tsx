@@ -14,6 +14,7 @@ import {
   X,
   UserCheck,
   FileCheck2,
+  Users,
 } from 'lucide-react';
 import { apiRequest, setAuthToken } from './api';
 import { AccessRequestsView } from './components/AccessRequestsView';
@@ -21,6 +22,8 @@ import { AuditLogView } from './components/AuditLogView';
 import { CaseDetailView } from './components/CaseDetailView';
 import { CasesView } from './components/CasesView';
 import { LoginView } from './components/LoginView';
+import { RegisterView } from './components/RegisterView';
+import { UsersView } from './components/UsersView';
 import { VerifyReportView } from './components/VerifyReportView';
 import type {
   AccessRequestItem,
@@ -28,13 +31,15 @@ import type {
   AuthUser,
   CaseItem,
   HealthStatus,
+  ManagedUserItem,
 } from './types';
 
-type ActiveView = 'cases' | 'case-detail' | 'requests' | 'audit' | 'verify-report';
+type ActiveView = 'cases' | 'case-detail' | 'requests' | 'audit' | 'verify-report' | 'users';
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [activeView, setActiveView] = useState<ActiveView>('cases');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -44,10 +49,15 @@ export default function App() {
   const [casesLoading, setCasesLoading] = useState(false);
   const [casesError, setCasesError] = useState<string | null>(null);
 
-  // Access requests state (Phase 3)
+  // Access requests state (admin approval)
   const [accessRequests, setAccessRequests] = useState<AccessRequestItem[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [requestsError, setRequestsError] = useState<string | null>(null);
+
+  // Admin-only Users management state
+  const [managedUsers, setManagedUsers] = useState<ManagedUserItem[]>([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState<string | null>(null);
 
   // Audit log state
   const [auditEntries, setAuditEntries] = useState<AuditLogEntry[]>([]);
@@ -101,20 +111,45 @@ export default function App() {
     }
   }, []);
 
+  const loadUsers = useCallback(async () => {
+    setUsersLoading(true);
+    setUsersError(null);
+    try {
+      const data = await apiRequest<{ users: ManagedUserItem[] }>('/api/users');
+      setManagedUsers(data.users);
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : 'Unable to load users.');
+    } finally {
+      setUsersLoading(false);
+    }
+  }, []);
+
+  const refreshAuditIfAdmin = useCallback(() => {
+    if (user?.role === 'admin') {
+      loadAuditLogs();
+    }
+  }, [user, loadAuditLogs]);
+
   useEffect(() => {
     if (user) {
       loadCases();
       loadAccessRequests();
-      loadAuditLogs();
+      if (user.role === 'admin') {
+        loadAuditLogs();
+        loadUsers();
+      }
     }
-  }, [user, loadCases, loadAccessRequests, loadAuditLogs]);
+  }, [user, loadCases, loadAccessRequests, loadAuditLogs, loadUsers]);
 
-  const pendingPeerCount = useMemo(() => {
-    if (!user) return 0;
-    return accessRequests.filter(
-      (r) => r.effectiveStatus === 'PENDING' && r.requestedByUsername !== user.username
-    ).length;
+  const pendingReviewCount = useMemo(() => {
+    if (!user || user.role !== 'admin') return 0;
+    return accessRequests.filter((r) => r.effectiveStatus === 'PENDING').length;
   }, [accessRequests, user]);
+
+  const pendingUsersCount = useMemo(() => {
+    if (!user || user.role !== 'admin') return 0;
+    return managedUsers.filter((u) => u.status === 'pending').length;
+  }, [managedUsers, user]);
 
   function handleLoginSuccess(token: string, loggedInUser: AuthUser) {
     setAuthToken(token);
@@ -131,8 +166,10 @@ export default function App() {
     } finally {
       setAuthToken(null);
       setUser(null);
+      setAuthMode('login');
       setCases([]);
       setAccessRequests([]);
+      setManagedUsers([]);
       setAuditEntries([]);
       setSelectedCaseId(null);
       setMobileMenuOpen(false);
@@ -153,6 +190,7 @@ export default function App() {
   }
 
   function navigateToAudit() {
+    if (user?.role !== 'admin') return;
     setActiveView('audit');
     setSelectedCaseId(null);
     setMobileMenuOpen(false);
@@ -165,6 +203,13 @@ export default function App() {
     setMobileMenuOpen(false);
   }
 
+  function navigateToUsers() {
+    setActiveView('users');
+    setSelectedCaseId(null);
+    setMobileMenuOpen(false);
+    loadUsers();
+  }
+
   function openCase(caseId: string) {
     setSelectedCaseId(caseId);
     setActiveView('case-detail');
@@ -172,7 +217,16 @@ export default function App() {
   }
 
   if (!user) {
-    return <LoginView health={health} onLoginSuccess={handleLoginSuccess} />;
+    if (authMode === 'register') {
+      return <RegisterView health={health} onBackToLogin={() => setAuthMode('login')} />;
+    }
+    return (
+      <LoginView
+        health={health}
+        onLoginSuccess={handleLoginSuccess}
+        onOpenRegister={() => setAuthMode('register')}
+      />
+    );
   }
 
   const selectedCase = cases.find((c) => c.id === selectedCaseId) || null;
@@ -220,28 +274,55 @@ export default function App() {
             <UserCheck className="w-4 h-4 shrink-0" />
             <span>Access Requests</span>
           </span>
-          {pendingPeerCount > 0 && (
+          {pendingReviewCount > 0 && (
             <span
               className={`font-mono text-xs tabular-nums ${
                 activeView === 'requests' ? 'text-white' : 'text-amber-400'
               }`}
             >
-              {pendingPeerCount}
+              {pendingReviewCount}
             </span>
           )}
         </button>
 
-        <button
-          onClick={navigateToAudit}
-          className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
-            activeView === 'audit'
-              ? 'bg-[#2563EB] text-white'
-              : 'text-[#9FB0D0] hover:bg-[#162449] hover:text-[#E6EDF7]'
-          }`}
-        >
-          <ScrollText className="w-4 h-4 shrink-0" />
-          <span>Audit Log</span>
-        </button>
+        {user.role === 'admin' && (
+          <button
+            onClick={navigateToUsers}
+            className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+              activeView === 'users'
+                ? 'bg-[#2563EB] text-white'
+                : 'text-[#9FB0D0] hover:bg-[#162449] hover:text-[#E6EDF7]'
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Users className="w-4 h-4 shrink-0" />
+              <span>Users</span>
+            </span>
+            {pendingUsersCount > 0 && (
+              <span
+                className={`font-mono text-xs tabular-nums ${
+                  activeView === 'users' ? 'text-white' : 'text-amber-400'
+                }`}
+              >
+                {pendingUsersCount}
+              </span>
+            )}
+          </button>
+        )}
+
+        {user.role === 'admin' && (
+          <button
+            onClick={navigateToAudit}
+            className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+              activeView === 'audit'
+                ? 'bg-[#2563EB] text-white'
+                : 'text-[#9FB0D0] hover:bg-[#162449] hover:text-[#E6EDF7]'
+            }`}
+          >
+            <ScrollText className="w-4 h-4 shrink-0" />
+            <span>Audit Log</span>
+          </button>
+        )}
 
         <button
           onClick={navigateToVerifyReport}
@@ -282,9 +363,11 @@ export default function App() {
       ? 'Audit Log'
       : activeView === 'verify-report'
         ? 'Verify report'
-        : activeView === 'requests'
-          ? 'Access Requests'
-          : 'Cases';
+        : activeView === 'users'
+          ? 'Users'
+          : activeView === 'requests'
+            ? 'Access Requests'
+            : 'Cases';
 
   return (
     <div className="min-h-screen bg-[#0A1128] flex">
@@ -331,9 +414,11 @@ export default function App() {
                     ? navigateToAudit
                     : activeView === 'verify-report'
                       ? navigateToVerifyReport
-                      : activeView === 'requests'
-                        ? navigateToRequests
-                        : navigateToCases
+                      : activeView === 'users'
+                        ? navigateToUsers
+                        : activeView === 'requests'
+                          ? navigateToRequests
+                          : navigateToCases
                 }
                 className="text-[#9FB0D0] hover:text-[#E6EDF7] font-medium whitespace-nowrap"
               >
@@ -367,7 +452,7 @@ export default function App() {
               onSelectCase={openCase}
               onCaseCreated={(created) => {
                 setCases((prev) => [created, ...prev]);
-                loadAuditLogs();
+                refreshAuditIfAdmin();
                 openCase(created.id);
               }}
             />
@@ -381,7 +466,7 @@ export default function App() {
               onDataChanged={() => {
                 loadCases();
                 loadAccessRequests();
-                loadAuditLogs();
+                refreshAuditIfAdmin();
               }}
             />
           )}
@@ -396,12 +481,12 @@ export default function App() {
               onOpenCase={openCase}
               onRequestUpdated={() => {
                 loadAccessRequests();
-                loadAuditLogs();
+                refreshAuditIfAdmin();
               }}
             />
           )}
 
-          {activeView === 'audit' && (
+          {activeView === 'audit' && user.role === 'admin' && (
             <AuditLogView
               entries={auditEntries}
               loading={auditLoading}
@@ -410,8 +495,21 @@ export default function App() {
             />
           )}
 
+          {activeView === 'users' && user.role === 'admin' && (
+            <UsersView
+              users={managedUsers}
+              loading={usersLoading}
+              error={usersError}
+              onRefresh={loadUsers}
+              onUserActivated={() => {
+                loadUsers();
+                refreshAuditIfAdmin();
+              }}
+            />
+          )}
+
           {activeView === 'verify-report' && (
-            <VerifyReportView onVerified={loadAuditLogs} />
+            <VerifyReportView onVerified={refreshAuditIfAdmin} />
           )}
         </main>
       </div>

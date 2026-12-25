@@ -1,12 +1,25 @@
 /** Shared frontend TypeScript models matching the Express API responses. */
 
 export type UserRole = 'admin' | 'officer';
+export type UserStatus = 'pending' | 'active';
 
 export interface AuthUser {
   username: string;
   displayName: string;
   badgeNumber: string;
   role: UserRole;
+}
+
+export interface ManagedUserItem {
+  id: string;
+  username: string;
+  displayName: string;
+  badgeNumber: string;
+  role: UserRole;
+  status: UserStatus;
+  createdAt: string;
+  activatedAt: string | null;
+  activatedByUsername: string | null;
 }
 
 export type CaseStatus = 'Open' | 'Under Review' | 'Closed';
@@ -156,7 +169,9 @@ export type AuditAction =
   | 'EVIDENCE_ACCESSED'
   | 'ACCESS_DENIED'
   | 'REPORT_GENERATED'
-  | 'REPORT_VERIFIED';
+  | 'REPORT_VERIFIED'
+  | 'USER_REGISTERED'
+  | 'USER_ACTIVATED';
 
 export interface AuditLogEntry {
   id: string;

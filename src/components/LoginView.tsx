@@ -11,9 +11,10 @@ import type { AuthUser, HealthStatus } from '../types';
 interface LoginViewProps {
   health: HealthStatus | null;
   onLoginSuccess: (token: string, user: AuthUser) => void;
+  onOpenRegister: () => void;
 }
 
-export function LoginView({ health, onLoginSuccess }: LoginViewProps) {
+export function LoginView({ health, onLoginSuccess, onOpenRegister }: LoginViewProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -154,6 +155,16 @@ export function LoginView({ health, onLoginSuccess }: LoginViewProps) {
               <span>{submitting ? 'Signing in...' : 'Sign in'}</span>
             </button>
           </form>
+
+          <div className="mt-5 pt-4 border-t border-[#1F2F5C] text-center">
+            <button
+              type="button"
+              onClick={onOpenRegister}
+              className="text-xs font-medium text-[#2563EB] hover:text-[#60A5FA] transition-colors"
+            >
+              Need an officer account? Register
+            </button>
+          </div>
         </div>
 
         <p className="mt-5 text-xs text-[#9FB0D0] text-center">

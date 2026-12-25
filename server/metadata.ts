@@ -2,7 +2,7 @@
  * ForensicChain - Server-side File Metadata & Image EXIF Extractor (Phase 4)
  *
  * Called ONLY inside GET /api/evidence/:id/metadata AFTER the server verifies
- * an active two-officer approval window (15-minute expiry).
+ * an active admin approval window (15-minute expiry).
  * Never executes uploaded files and only returns sanitized primitive values.
  */
 

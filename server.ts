@@ -15,6 +15,7 @@ import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { ObjectId } from 'mongodb';
 import multer from 'multer';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +40,7 @@ import {
   getDb,
   isMongoConfigured,
   type AccessRequestDoc,
+  type CaseDoc,
   type CaseStatus,
   type EvidenceDoc,
   type SessionDoc,
@@ -151,6 +153,73 @@ function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFuncti
   next();
 }
 
+/** Replace legacy admin full name strictly on serialized display outputs (never modifies audit_logs). */
+function normalizeAdminDisplay(text: string): string {
+  return text.replace(/Dr\.?\s+Nadia\s+Rahman/gi, 'Admin');
+}
+
+/** Determine whether a session user owns a case (admins may inspect all cases). */
+function canAccessCase(caseDoc: CaseDoc, session: SessionDoc): boolean {
+  if (session.role === 'admin') return true;
+  const owner = caseDoc.ownerUsername || caseDoc.createdByUsername;
+  return owner === session.username;
+}
+
+/**
+ * Enforce case ownership for officers. Returns 404 (not 403) so cross-user case IDs
+ * cannot be probed, and writes an ACCESS_DENIED entry to the audit log.
+ */
+async function ensureCaseAccessOr404(
+  caseDoc: CaseDoc,
+  session: SessionDoc,
+  res: Response,
+  actionLabel: string
+): Promise<boolean> {
+  if (canAccessCase(caseDoc, session)) return true;
+  await appendAuditLog({
+    action: 'ACCESS_DENIED',
+    actorUsername: session.username,
+    actorRole: session.role,
+    targetType: 'case',
+    targetId: caseDoc.caseNumber,
+    details: `Blocked ${actionLabel}: officer does not own this case.`,
+  }).catch(() => {});
+  res.status(404).json({ error: 'Case not found.' });
+  return false;
+}
+
+/**
+ * Enforce parent-case ownership for evidence routes. Returns 404 and logs ACCESS_DENIED
+ * if the requesting officer does not own the parent case.
+ */
+async function ensureEvidenceOwnershipOr404(
+  item: Pick<EvidenceDoc, 'caseId' | 'caseNumber' | 'fileName'>,
+  session: SessionDoc,
+  res: Response,
+  actionLabel: string
+): Promise<boolean> {
+  if (session.role === 'admin') return true;
+  if (!ObjectId.isValid(item.caseId)) {
+    res.status(404).json({ error: 'Evidence item not found.' });
+    return false;
+  }
+  const { cases } = await collections();
+  const parentCase = await cases.findOne({ _id: new ObjectId(item.caseId) });
+  if (!parentCase || !canAccessCase(parentCase, session)) {
+    await appendAuditLog({
+      action: 'ACCESS_DENIED',
+      actorUsername: session.username,
+      actorRole: session.role,
+      targetType: 'evidence',
+      targetId: `${item.caseNumber}/${item.fileName}`,
+      details: `Blocked ${actionLabel}: officer does not own this case.`,
+    }).catch(() => {});
+    res.status(404).json({ error: 'Evidence item not found.' });
+    return false;
+  }
+  return true;
+}
+
 /** Compute effective status and remaining seconds for an access request using server time. */
 function serializeAccessRequest(doc: AccessRequestDoc, nowMs = Date.now()) {
   let effectiveStatus: 'PENDING' | 'APPROVED' | 'EXPIRED' | 'REJECTED' = doc.status;
@@ -172,14 +241,14 @@ function serializeAccessRequest(doc: AccessRequestDoc, nowMs = Date.now()) {
     caseNumber: doc.caseNumber,
     fileName: doc.fileName,
     requestedByUsername: doc.requestedByUsername,
-    requestedByName: doc.requestedByName,
+    requestedByName: normalizeAdminDisplay(doc.requestedByName),
     requestedByRole: doc.requestedByRole,
     reason: doc.reason,
     status: doc.status,
     effectiveStatus,
     requestedAt: doc.requestedAt,
     reviewedByUsername: doc.reviewedByUsername,
-    reviewedByName: doc.reviewedByName,
+    reviewedByName: doc.reviewedByName ? normalizeAdminDisplay(doc.reviewedByName) : null,
     reviewedByRole: doc.reviewedByRole,
     reviewNote: doc.reviewNote,
     reviewedAt: doc.reviewedAt,
@@ -188,7 +257,7 @@ function serializeAccessRequest(doc: AccessRequestDoc, nowMs = Date.now()) {
   };
 }
 
-/** Find an active (approved and not expired) dual-control approval for a user + evidence item. */
+/** Find an active (approved and not expired) admin approval for a user + evidence item. */
 async function findActiveApproval(
   evidenceId: string,
   username: string
@@ -327,6 +396,24 @@ async function startServer() {
         return;
       }
 
+      // Newly registered accounts remain pending until an administrator activates them.
+      if (user.status === 'pending') {
+        await appendAuditLog({
+          action: 'ACCESS_DENIED',
+          actorUsername: user.username,
+          actorRole: user.role,
+          targetType: 'auth',
+          targetId: user.username,
+          details: 'Blocked sign-in attempt: account is pending admin activation.',
+        });
+        res.status(403).json({
+          error:
+            'Your account is pending admin activation. Please wait for an administrator to activate it.',
+          code: 'ACCOUNT_PENDING',
+        });
+        return;
+      }
+
       const rawToken = generateSessionToken();
       const now = new Date();
       const expiresAt = new Date(now.getTime() + SESSION_DURATION_MS);
@@ -400,28 +487,282 @@ async function startServer() {
     }
   });
 
+  // Public officer self-registration. Role is ALWAYS 'officer' and status starts 'pending'.
+  app.post('/api/auth/register', requireMongo, async (req, res) => {
+    try {
+      const fullName = readStringField(req.body?.fullName, 100);
+      const usernameRaw = readStringField(req.body?.username, 40);
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      const confirmPassword =
+        typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword : '';
+
+      if (!fullName || fullName.length < 2) {
+        res.status(400).json({ error: 'Enter your full name (2–100 characters).' });
+        return;
+      }
+
+      if (!usernameRaw) {
+        res.status(400).json({ error: 'Enter a valid username (3–40 characters).' });
+        return;
+      }
+
+      const username = usernameRaw.toLowerCase();
+      if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
+        res.status(400).json({
+          error:
+            'Username must be 3–40 characters and contain only letters, numbers, dots, underscores, or hyphens.',
+        });
+        return;
+      }
+
+      if (password.length < 8 || password.length > 200) {
+        res.status(400).json({ error: 'Password must be at least 8 characters long.' });
+        return;
+      }
+
+      if (password !== confirmPassword) {
+        res.status(400).json({ error: 'Password and confirm password do not match.' });
+        return;
+      }
+
+      const { users } = await collections();
+      const existing = await users.findOne({ username });
+      if (existing) {
+        await appendAuditLog({
+          action: 'ACCESS_DENIED',
+          actorUsername: username,
+          actorRole: 'anonymous',
+          targetType: 'auth',
+          targetId: username,
+          details: 'Rejected registration attempt: username is already taken.',
+        });
+        res.status(409).json({ error: 'That username is already registered.' });
+        return;
+      }
+
+      const passwordHash = await bcrypt.hash(password, 12);
+      const now = new Date().toISOString();
+      const badgeNumber = `OFC-${crypto.randomInt(1000, 9999)}`;
+
+      // Explicitly ignore any role or status submitted by the browser.
+      await users.insertOne({
+        username,
+        displayName: fullName,
+        badgeNumber,
+        role: 'officer',
+        status: 'pending',
+        passwordHash,
+        createdAt: now,
+        activatedAt: null,
+        activatedByUsername: null,
+      });
+
+      await appendAuditLog({
+        action: 'USER_REGISTERED',
+        actorUsername: username,
+        actorRole: 'officer',
+        targetType: 'auth',
+        targetId: username,
+        details: `Registered new officer account "${fullName}" (${badgeNumber}) with status pending admin activation.`,
+      });
+
+      res.status(201).json({
+        ok: true,
+        message:
+          'Registration submitted. Your account is pending admin activation and cannot sign in yet.',
+      });
+    } catch (err: unknown) {
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        (err as { code?: number }).code === 11000
+      ) {
+        res.status(409).json({ error: 'That username is already registered.' });
+        return;
+      }
+      console.error('Register error:', err);
+      res.status(500).json({ error: 'Registration failed on the server.' });
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // 2b. Admin-only User Account Management (list & activate pending officers)
+  // ------------------------------------------------------------------
+  app.get('/api/users', requireMongo, requireAuth, async (req: AuthenticatedRequest, res) => {
+    const s = req.session!;
+    if (s.role !== 'admin') {
+      await appendAuditLog({
+        action: 'ACCESS_DENIED',
+        actorUsername: s.username,
+        actorRole: s.role,
+        targetType: 'auth',
+        targetId: 'users',
+        details: 'Blocked non-admin attempt to view user accounts.',
+      }).catch(() => {});
+      res.status(403).json({ error: 'Admin permission is required to view user accounts.' });
+      return;
+    }
+
+    try {
+      const { users } = await collections();
+      const docs = await users
+        .find({}, { projection: { passwordHash: 0 } })
+        .sort({ createdAt: -1 })
+        .limit(500)
+        .toArray();
+
+      const serialized = docs.map((u) => ({
+        id: u._id!.toHexString(),
+        username: u.username,
+        displayName: u.displayName,
+        badgeNumber: u.badgeNumber,
+        role: u.role,
+        status: (u.status === 'pending' ? 'pending' : 'active') as 'pending' | 'active',
+        createdAt: u.createdAt,
+        activatedAt: u.activatedAt || null,
+        activatedByUsername: u.activatedByUsername || null,
+      }));
+
+      // Keep pending accounts at the top for quick admin review.
+      serialized.sort((a, b) => {
+        if (a.status !== b.status) return a.status === 'pending' ? -1 : 1;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+
+      res.json({ users: serialized });
+    } catch (err) {
+      console.error('List users error:', err);
+      res.status(500).json({ error: 'Failed to load user accounts.' });
+    }
+  });
+
+  app.post(
+    '/api/users/:id/activate',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const s = req.session!;
+      const userId = req.params.id;
+      if (s.role !== 'admin') {
+        await appendAuditLog({
+          action: 'ACCESS_DENIED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'auth',
+          targetId: userId,
+          details: 'Blocked non-admin attempt to activate a user account.',
+        }).catch(() => {});
+        res.status(403).json({ error: 'Admin permission is required to activate user accounts.' });
+        return;
+      }
+
+      if (!ObjectId.isValid(userId)) {
+        res.status(400).json({ error: 'Invalid user ID.' });
+        return;
+      }
+
+      try {
+        const { users } = await collections();
+        const existing = await users.findOne(
+          { _id: new ObjectId(userId) },
+          { projection: { passwordHash: 0 } }
+        );
+        if (!existing) {
+          res.status(404).json({ error: 'User account not found.' });
+          return;
+        }
+        if (existing.status !== 'pending') {
+          res.status(409).json({ error: 'This account is already active.' });
+          return;
+        }
+
+        const activatedAt = new Date().toISOString();
+        const updated = await users.findOneAndUpdate(
+          { _id: existing._id, status: 'pending' },
+          {
+            $set: {
+              status: 'active',
+              activatedAt,
+              activatedByUsername: s.username,
+            },
+          },
+          { returnDocument: 'after', projection: { passwordHash: 0 } }
+        );
+
+        if (!updated) {
+          res.status(409).json({ error: 'Account is no longer pending.' });
+          return;
+        }
+
+        await appendAuditLog({
+          action: 'USER_ACTIVATED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'auth',
+          targetId: updated.username,
+          details: `Activated officer account "${updated.displayName}" (${updated.badgeNumber}).`,
+        });
+
+        res.json({
+          user: {
+            id: updated._id!.toHexString(),
+            username: updated.username,
+            displayName: updated.displayName,
+            badgeNumber: updated.badgeNumber,
+            role: updated.role,
+            status: 'active' as const,
+            createdAt: updated.createdAt,
+            activatedAt: updated.activatedAt || activatedAt,
+            activatedByUsername: updated.activatedByUsername || s.username,
+          },
+        });
+      } catch (err) {
+        console.error('Activate user error:', err);
+        res.status(500).json({ error: 'Failed to activate user account.' });
+      }
+    }
+  );
+
   // ------------------------------------------------------------------
   // 3. Cases (create, list, view detail with evidence summary)
   // ------------------------------------------------------------------
-  app.get('/api/cases', requireMongo, requireAuth, async (_req, res) => {
+  app.get('/api/cases', requireMongo, requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
+      const s = req.session!;
       const { cases, evidence } = await collections();
-      const caseList = await cases.find().sort({ createdAt: -1 }).limit(200).toArray();
 
-      // Count evidence items per case in a single aggregation query.
-      const counts = await evidence
-        .aggregate<{ _id: string; count: number; tampered: number }>([
-          {
-            $group: {
-              _id: '$caseId',
-              count: { $sum: 1 },
-              tampered: {
-                $sum: { $cond: [{ $eq: ['$lastVerifyStatus', 'TAMPERED'] }, 1, 0] },
+      // Officers see only cases they own; admins see all cases.
+      const caseFilter =
+        s.role === 'admin'
+          ? {}
+          : {
+              $or: [
+                { ownerUsername: s.username },
+                { ownerUsername: { $exists: false }, createdByUsername: s.username },
+              ],
+            };
+
+      const caseList = await cases.find(caseFilter).sort({ createdAt: -1 }).limit(200).toArray();
+      const caseIds = caseList.map((c) => c._id!.toHexString());
+
+      // Count evidence items strictly for the visible cases.
+      const counts = caseIds.length
+        ? await evidence
+            .aggregate<{ _id: string; count: number; tampered: number }>([
+              { $match: { caseId: { $in: caseIds } } },
+              {
+                $group: {
+                  _id: '$caseId',
+                  count: { $sum: 1 },
+                  tampered: {
+                    $sum: { $cond: [{ $eq: ['$lastVerifyStatus', 'TAMPERED'] }, 1, 0] },
+                  },
+                },
               },
-            },
-          },
-        ])
-        .toArray();
+            ])
+            .toArray()
+        : [];
 
       const countMap = new Map(counts.map((c) => [c._id, c]));
 
@@ -436,8 +777,9 @@ async function startServer() {
             description: c.description,
             status: c.status,
             incidentDate: c.incidentDate,
+            ownerUsername: c.ownerUsername || c.createdByUsername,
             createdByUsername: c.createdByUsername,
-            createdByName: c.createdByName,
+            createdByName: normalizeAdminDisplay(c.createdByName),
             createdAt: c.createdAt,
             evidenceCount: stats?.count ?? 0,
             tamperedCount: stats?.tampered ?? 0,
@@ -497,6 +839,7 @@ async function startServer() {
         description,
         status: statusRaw as CaseStatus,
         incidentDate,
+        ownerUsername: s.username,
         createdByUsername: s.username,
         createdByName: s.displayName,
         createdAt: now,
@@ -536,12 +879,15 @@ async function startServer() {
         return;
       }
 
+      const s = req.session!;
       const { cases, evidence, accessRequests } = await collections();
       const found = await cases.findOne({ _id: new ObjectId(id) });
       if (!found) {
         res.status(404).json({ error: 'Case not found.' });
         return;
       }
+
+      if (!(await ensureCaseAccessOr404(found, s, res, 'case detail view'))) return;
 
       // Exclude raw and encrypted file bytes from the listing response to keep payloads fast.
       const evidenceDocs = await evidence
@@ -560,7 +906,6 @@ async function startServer() {
         .toArray();
 
       // Load the current user's latest access request per evidence item in this case.
-      const s = req.session!;
       const evidenceIds = evidenceDocs.map((e) => e._id!.toHexString());
       const myRequests = evidenceIds.length
         ? await accessRequests
@@ -589,7 +934,7 @@ async function startServer() {
           status: found.status,
           incidentDate: found.incidentDate,
           createdByUsername: found.createdByUsername,
-          createdByName: found.createdByName,
+          createdByName: normalizeAdminDisplay(found.createdByName),
           createdAt: found.createdAt,
         },
         evidence: evidenceDocs.map((e) => {
@@ -606,7 +951,7 @@ async function startServer() {
             isEncrypted: Boolean(e.isEncrypted),
             encryptionAlg: e.isEncrypted ? e.encryptionAlg || 'AES-256-GCM' : null,
             uploadedByUsername: e.uploadedByUsername,
-            uploadedByName: e.uploadedByName,
+            uploadedByName: normalizeAdminDisplay(e.uploadedByName),
             uploadedAt: e.uploadedAt,
             lastVerifiedAt: e.lastVerifiedAt,
             lastVerifyStatus: e.lastVerifyStatus,
@@ -642,7 +987,7 @@ async function startServer() {
     '/api/cases/:id/timeline',
     requireMongo,
     requireAuth,
-    async (req, res) => {
+    async (req: AuthenticatedRequest, res) => {
       try {
         const id = req.params.id;
         if (!ObjectId.isValid(id)) {
@@ -650,12 +995,15 @@ async function startServer() {
           return;
         }
 
+        const s = req.session!;
         const { cases, auditLogs } = await collections();
         const found = await cases.findOne({ _id: new ObjectId(id) });
         if (!found) {
           res.status(404).json({ error: 'Case not found.' });
           return;
         }
+
+        if (!(await ensureCaseAccessOr404(found, s, res, 'case timeline view'))) return;
 
         const escapedCaseNumber = found.caseNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const targetPattern = new RegExp(`^${escapedCaseNumber}(/|$)`);
@@ -677,7 +1025,8 @@ async function startServer() {
             actorRole: e.actorRole,
             targetType: e.targetType,
             targetId: e.targetId,
-            details: e.details,
+            // Normalize legacy display name strictly in response output (never edits audit_logs).
+            details: normalizeAdminDisplay(e.details),
             entryHash: e.entryHash,
           })),
         });
@@ -736,6 +1085,9 @@ async function startServer() {
           return;
         }
 
+        const s = req.session!;
+        if (!(await ensureCaseAccessOr404(caseDoc, s, res, 'evidence upload'))) return;
+
         if (!isEvidenceKeyConfigured()) {
           res.status(503).json({
             error:
@@ -745,7 +1097,6 @@ async function startServer() {
           return;
         }
 
-        const s = req.session!;
         // Hash the original plaintext bytes BEFORE encrypting for storage.
         const sha256Hash = sha256Hex(file.buffer);
         const encrypted = encryptEvidenceBuffer(file.buffer);
@@ -815,7 +1166,7 @@ async function startServer() {
   );
 
   // ------------------------------------------------------------------
-  // 4b. File Content Access (strictly gated by two-officer 15-min approval)
+  // 4b. File Content Access (strictly gated by admin 15-min approval; admins cannot access content)
   // ------------------------------------------------------------------
   app.get(
     '/api/evidence/:id/download',
@@ -837,6 +1188,24 @@ async function startServer() {
         }
 
         const s = req.session!;
+        if (s.role === 'admin') {
+          await appendAuditLog({
+            action: 'ACCESS_DENIED',
+            actorUsername: s.username,
+            actorRole: s.role,
+            targetType: 'evidence',
+            targetId: `${item.caseNumber}/${item.fileName}`,
+            details: 'Blocked download attempt: admins review requests and cannot download evidence.',
+          });
+          res.status(403).json({
+            error: 'Admins review access requests and cannot open or download evidence.',
+            code: 'ADMIN_CANNOT_ACCESS_EVIDENCE',
+          });
+          return;
+        }
+
+        if (!(await ensureEvidenceOwnershipOr404(item, s, res, 'evidence download'))) return;
+
         const approval = await findActiveApproval(id, s.username);
         if (!approval) {
           await appendAuditLog({
@@ -845,11 +1214,11 @@ async function startServer() {
             actorRole: s.role,
             targetType: 'evidence',
             targetId: `${item.caseNumber}/${item.fileName}`,
-            details: 'Blocked download attempt: no active two-officer approval (valid for 15 minutes).',
+            details: 'Blocked download attempt: no active admin approval (valid for 15 minutes).',
           });
           res.status(403).json({
             error:
-              'Active two-officer approval is required to download this evidence (valid for 15 minutes after approval). Submit an access request first.',
+              'Active admin approval is required to download this evidence (valid for 15 minutes after approval). Submit an access request first.',
             code: 'APPROVAL_REQUIRED',
           });
           return;
@@ -908,6 +1277,24 @@ async function startServer() {
         }
 
         const s = req.session!;
+        if (s.role === 'admin') {
+          await appendAuditLog({
+            action: 'ACCESS_DENIED',
+            actorUsername: s.username,
+            actorRole: s.role,
+            targetType: 'evidence',
+            targetId: `${item.caseNumber}/${item.fileName}`,
+            details: 'Blocked open/preview attempt: admins review requests and cannot open evidence.',
+          });
+          res.status(403).json({
+            error: 'Admins review access requests and cannot open or download evidence.',
+            code: 'ADMIN_CANNOT_ACCESS_EVIDENCE',
+          });
+          return;
+        }
+
+        if (!(await ensureEvidenceOwnershipOr404(item, s, res, 'evidence open/preview'))) return;
+
         const approval = await findActiveApproval(id, s.username);
         if (!approval) {
           await appendAuditLog({
@@ -916,11 +1303,11 @@ async function startServer() {
             actorRole: s.role,
             targetType: 'evidence',
             targetId: `${item.caseNumber}/${item.fileName}`,
-            details: 'Blocked open/preview attempt: no active two-officer approval (valid for 15 minutes).',
+            details: 'Blocked open/preview attempt: no active admin approval (valid for 15 minutes).',
           });
           res.status(403).json({
             error:
-              'Active two-officer approval is required to open this evidence (valid for 15 minutes after approval). Submit an access request first.',
+              'Active admin approval is required to open this evidence (valid for 15 minutes after approval). Submit an access request first.',
             code: 'APPROVAL_REQUIRED',
           });
           return;
@@ -961,7 +1348,7 @@ async function startServer() {
   );
 
   // File metadata & image EXIF extraction — strictly requires the same active
-  // two-officer 15-minute approval as /download and /preview.
+  // admin 15-minute approval as /download and /preview (and blocks admins).
   app.get(
     '/api/evidence/:id/metadata',
     requireMongo,
@@ -982,6 +1369,25 @@ async function startServer() {
         }
 
         const s = req.session!;
+        if (s.role === 'admin') {
+          await appendAuditLog({
+            action: 'ACCESS_DENIED',
+            actorUsername: s.username,
+            actorRole: s.role,
+            targetType: 'evidence',
+            targetId: `${item.caseNumber}/${item.fileName}`,
+            details:
+              'Blocked metadata/EXIF inspection: admins review requests and cannot open evidence.',
+          });
+          res.status(403).json({
+            error: 'Admins review access requests and cannot open or download evidence.',
+            code: 'ADMIN_CANNOT_ACCESS_EVIDENCE',
+          });
+          return;
+        }
+
+        if (!(await ensureEvidenceOwnershipOr404(item, s, res, 'metadata/EXIF inspection'))) return;
+
         const approval = await findActiveApproval(id, s.username);
         if (!approval) {
           await appendAuditLog({
@@ -991,11 +1397,11 @@ async function startServer() {
             targetType: 'evidence',
             targetId: `${item.caseNumber}/${item.fileName}`,
             details:
-              'Blocked metadata/EXIF inspection: no active two-officer approval (valid for 15 minutes).',
+              'Blocked metadata/EXIF inspection: no active admin approval (valid for 15 minutes).',
           });
           res.status(403).json({
             error:
-              'Active two-officer approval is required to view metadata and EXIF data (valid for 15 minutes after approval). Submit an access request first.',
+              'Active admin approval is required to view metadata and EXIF data (valid for 15 minutes after approval). Submit an access request first.',
             code: 'APPROVAL_REQUIRED',
           });
           return;
@@ -1061,6 +1467,9 @@ async function startServer() {
           return;
         }
 
+        const s = req.session!;
+        if (!(await ensureEvidenceOwnershipOr404(item, s, res, 'integrity verification'))) return;
+
         let status: 'MATCH' | 'TAMPERED';
         let computedHash: string;
         let reason: string | undefined;
@@ -1113,7 +1522,6 @@ async function startServer() {
           }
         );
 
-        const s = req.session!;
         const detailHashNote =
           reason === 'GCM_AUTH_FAILED'
             ? 'AES-256-GCM authentication tag mismatch detected.'
@@ -1228,21 +1636,51 @@ async function startServer() {
   );
 
   // ------------------------------------------------------------------
-  // 4c. Two-Officer Access Approval Requests (15-min expiry, no self-approval)
+  // 4c. Admin-Only Evidence Access Approval Requests (15-min expiry)
   // ------------------------------------------------------------------
-  app.get('/api/access-requests', requireMongo, requireAuth, async (_req, res) => {
-    try {
-      const { accessRequests } = await collections();
-      const docs = await accessRequests.find().sort({ requestedAt: -1 }).limit(200).toArray();
-      const nowMs = Date.now();
-      res.json({
-        requests: docs.map((d) => serializeAccessRequest(d, nowMs)),
-      });
-    } catch (err) {
-      console.error('List access requests error:', err);
-      res.status(500).json({ error: 'Failed to load access requests.' });
+  app.get(
+    '/api/access-requests',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const s = req.session!;
+        const { accessRequests, cases } = await collections();
+
+        let filter: Record<string, unknown> = {};
+        if (s.role !== 'admin') {
+          const ownedCases = await cases
+            .find(
+              {
+                $or: [
+                  { ownerUsername: s.username },
+                  { ownerUsername: { $exists: false }, createdByUsername: s.username },
+                ],
+              },
+              { projection: { _id: 1 } }
+            )
+            .toArray();
+          const ownedCaseIds = ownedCases.map((c) => c._id!.toHexString());
+          filter = {
+            $or: [{ requestedByUsername: s.username }, { caseId: { $in: ownedCaseIds } }],
+          };
+        }
+
+        const docs = await accessRequests
+          .find(filter)
+          .sort({ requestedAt: -1 })
+          .limit(200)
+          .toArray();
+        const nowMs = Date.now();
+        res.json({
+          requests: docs.map((d) => serializeAccessRequest(d, nowMs)),
+        });
+      } catch (err) {
+        console.error('List access requests error:', err);
+        res.status(500).json({ error: 'Failed to load access requests.' });
+      }
     }
-  });
+  );
 
   app.post(
     '/api/evidence/:id/access-requests',
@@ -1275,6 +1713,25 @@ async function startServer() {
         }
 
         const s = req.session!;
+        if (s.role === 'admin') {
+          await appendAuditLog({
+            action: 'ACCESS_DENIED',
+            actorUsername: s.username,
+            actorRole: s.role,
+            targetType: 'evidence',
+            targetId: `${item.caseNumber}/${item.fileName}`,
+            details:
+              'Blocked access request: admins review requests and cannot request evidence access.',
+          });
+          res.status(403).json({
+            error: 'Admins review access requests and cannot request, open, or download evidence.',
+            code: 'ADMIN_CANNOT_ACCESS_EVIDENCE',
+          });
+          return;
+        }
+
+        if (!(await ensureEvidenceOwnershipOr404(item, s, res, 'access request'))) return;
+
         const activeApproval = await findActiveApproval(evidenceId, s.username);
         if (activeApproval) {
           res.status(409).json({
@@ -1350,6 +1807,21 @@ async function startServer() {
         const reviewNote =
           typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
         const s = req.session!;
+        if (s.role !== 'admin') {
+          await appendAuditLog({
+            action: 'ACCESS_DENIED',
+            actorUsername: s.username,
+            actorRole: s.role,
+            targetType: 'evidence',
+            targetId: requestId,
+            details: 'Blocked non-admin attempt to approve an evidence access request.',
+          }).catch(() => {});
+          res.status(403).json({
+            error: 'Only an administrator can approve evidence access requests.',
+          });
+          return;
+        }
+
         const { accessRequests } = await collections();
 
         const existing = await accessRequests.findOne({ _id: new ObjectId(requestId) });
@@ -1358,10 +1830,10 @@ async function startServer() {
           return;
         }
 
-        // Strict dual-control enforcement: nobody can approve their own request.
+        // Defense-in-depth: nobody can approve their own request.
         if (existing.requestedByUsername === s.username) {
           res.status(403).json({
-            error: 'You cannot approve your own access request. A different officer must review it.',
+            error: 'You cannot approve your own access request.',
           });
           return;
         }
@@ -1435,6 +1907,21 @@ async function startServer() {
         const reviewNote =
           typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
         const s = req.session!;
+        if (s.role !== 'admin') {
+          await appendAuditLog({
+            action: 'ACCESS_DENIED',
+            actorUsername: s.username,
+            actorRole: s.role,
+            targetType: 'evidence',
+            targetId: requestId,
+            details: 'Blocked non-admin attempt to reject an evidence access request.',
+          }).catch(() => {});
+          res.status(403).json({
+            error: 'Only an administrator can reject evidence access requests.',
+          });
+          return;
+        }
+
         const { accessRequests } = await collections();
 
         const existing = await accessRequests.findOne({ _id: new ObjectId(requestId) });
@@ -1445,7 +1932,7 @@ async function startServer() {
 
         if (existing.requestedByUsername === s.username) {
           res.status(403).json({
-            error: 'You cannot review your own access request. A different officer must review it.',
+            error: 'You cannot review your own access request.',
           });
           return;
         }
@@ -1502,9 +1989,23 @@ async function startServer() {
   );
 
   // ------------------------------------------------------------------
-  // 5. Audit Log (strictly read-only + hash chain verification)
+  // 5. Audit Log (strictly read-only, admin-only + hash chain verification)
   // ------------------------------------------------------------------
-  app.get('/api/audit-logs', requireMongo, requireAuth, async (_req, res) => {
+  app.get('/api/audit-logs', requireMongo, requireAuth, async (req: AuthenticatedRequest, res) => {
+    const s = req.session!;
+    if (s.role !== 'admin') {
+      await appendAuditLog({
+        action: 'ACCESS_DENIED',
+        actorUsername: s.username,
+        actorRole: s.role,
+        targetType: 'auth',
+        targetId: 'audit_logs',
+        details: 'Blocked non-admin attempt to read full audit log.',
+      }).catch(() => {});
+      res.status(403).json({ error: 'Admin permission is required to view the full audit log.' });
+      return;
+    }
+
     try {
       const { auditLogs } = await collections();
       const entries = await auditLogs.find().sort({ seq: -1 }).limit(500).toArray();
@@ -1519,7 +2020,8 @@ async function startServer() {
           actorRole: e.actorRole,
           targetType: e.targetType,
           targetId: e.targetId,
-          details: e.details,
+          // Normalize legacy display name strictly in response output (never edits audit_logs).
+          details: normalizeAdminDisplay(e.details),
           prevHash: e.prevHash,
           entryHash: e.entryHash,
         })),
@@ -1530,15 +2032,36 @@ async function startServer() {
     }
   });
 
-  app.post('/api/audit-logs/verify', requireMongo, requireAuth, async (_req, res) => {
-    try {
-      const result = await verifyAuditChain();
-      res.json(result);
-    } catch (err) {
-      console.error('Verify audit chain error:', err);
-      res.status(500).json({ error: 'Failed to verify audit log chain.' });
+  app.post(
+    '/api/audit-logs/verify',
+    requireMongo,
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const s = req.session!;
+      if (s.role !== 'admin') {
+        await appendAuditLog({
+          action: 'ACCESS_DENIED',
+          actorUsername: s.username,
+          actorRole: s.role,
+          targetType: 'auth',
+          targetId: 'audit_logs',
+          details: 'Blocked non-admin attempt to verify audit log chain.',
+        }).catch(() => {});
+        res.status(403).json({
+          error: 'Admin permission is required to verify the audit log chain.',
+        });
+        return;
+      }
+
+      try {
+        const result = await verifyAuditChain();
+        res.json(result);
+      } catch (err) {
+        console.error('Verify audit chain error:', err);
+        res.status(500).json({ error: 'Failed to verify audit log chain.' });
+      }
     }
-  });
+  );
 
   // ------------------------------------------------------------------
   // 6. Phase 5: Ed25519 Signed PDF Reports & Verification
@@ -1590,6 +2113,7 @@ async function startServer() {
           return;
         }
 
+        const s = req.session!;
         const { cases, evidence, accessRequests, auditLogs } = await collections();
         const found = await cases.findOne({ _id: new ObjectId(id) });
         if (!found) {
@@ -1597,7 +2121,8 @@ async function startServer() {
           return;
         }
 
-        const s = req.session!;
+        if (!(await ensureCaseAccessOr404(found, s, res, 'report generation'))) return;
+
         const generatedAt = new Date().toISOString();
         const publicKeyInfo = getReportPublicKeyInfo();
 

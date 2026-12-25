@@ -1,6 +1,7 @@
 /**
- * Two-Officer Access Requests view (Phase 3).
- * Officers review peer requests (never their own) to grant 15-minute evidence access.
+ * Admin-Only Access Requests view.
+ * Only administrators can approve or reject evidence access requests (15-minute expiry).
+ * Officers can track the status of their requests here.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -32,9 +33,15 @@ interface AccessRequestsViewProps {
 
 type RequestFilter = 'All' | 'Pending Review' | 'My Requests' | 'Approved' | 'Closed';
 
-const FILTER_OPTIONS: RequestFilter[] = [
+const ADMIN_FILTER_OPTIONS: RequestFilter[] = [
   'All',
   'Pending Review',
+  'Approved',
+  'Closed',
+];
+
+const OFFICER_FILTER_OPTIONS: RequestFilter[] = [
+  'All',
   'My Requests',
   'Approved',
   'Closed',
@@ -164,7 +171,8 @@ export function AccessRequestsView({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#E6EDF7]">Access Requests</h1>
           <p className="text-sm text-[#9FB0D0] mt-1">
-            Two-officer approval is required to open or download evidence. Approvals expire after 15 minutes.
+            Admin approval is required to open, view metadata, or download evidence. Approvals
+            expire after 15 minutes.
           </p>
         </div>
 
@@ -184,7 +192,7 @@ export function AccessRequestsView({
         aria-label="Filter access requests"
         className="inline-flex items-center gap-1 p-1 bg-[#111C3A] border border-[#1F2F5C] rounded-md overflow-x-auto max-w-full"
       >
-        {FILTER_OPTIONS.map((option) => (
+        {(user.role === 'admin' ? ADMIN_FILTER_OPTIONS : OFFICER_FILTER_OPTIONS).map((option) => (
           <button
             key={option}
             role="tab"
@@ -249,7 +257,8 @@ export function AccessRequestsView({
             <UserCheck className="w-8 h-8 text-[#9FB0D0]/50 mx-auto mb-3" strokeWidth={1.5} />
             <p className="text-sm font-semibold text-[#E6EDF7]">No access requests found</p>
             <p className="text-xs text-[#9FB0D0] mt-1 max-w-sm mx-auto">
-              Open any case and click &ldquo;Request access&rdquo; on an evidence item to start a two-officer approval workflow.
+              Officers can open any case and click &ldquo;Request access&rdquo; on an evidence item
+              to request admin approval.
             </p>
           </div>
         ) : (
@@ -257,7 +266,7 @@ export function AccessRequestsView({
             {filteredRequests.map((item) => {
               const live = getLiveStatus(item);
               const isOwnRequest = item.requestedByUsername === user.username;
-              const canReview = live.status === 'PENDING' && !isOwnRequest;
+              const canReview = user.role === 'admin' && live.status === 'PENDING' && !isOwnRequest;
 
               return (
                 <article key={item.id} className="p-5 sm:p-6 space-y-3">
@@ -346,9 +355,9 @@ export function AccessRequestsView({
                         </>
                       )}
 
-                      {live.status === 'PENDING' && isOwnRequest && (
+                      {live.status === 'PENDING' && !canReview && (
                         <span className="text-xs text-amber-400">
-                          Awaiting another officer&apos;s approval
+                          Awaiting admin approval
                         </span>
                       )}
 

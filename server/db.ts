@@ -7,6 +7,7 @@ import bcrypt from 'bcryptjs';
 import { MongoClient, type Collection, type Db, type ObjectId } from 'mongodb';
 
 export type UserRole = 'admin' | 'officer';
+export type UserStatus = 'pending' | 'active';
 
 export interface UserDoc {
   _id?: ObjectId;
@@ -14,8 +15,12 @@ export interface UserDoc {
   displayName: string;
   badgeNumber: string;
   role: UserRole;
+  /** Newly registered officers start 'pending' and cannot sign in until activated by admin. */
+  status?: UserStatus;
   passwordHash: string;
   createdAt: string;
+  activatedAt?: string | null;
+  activatedByUsername?: string | null;
 }
 
 export interface SessionDoc {
@@ -39,6 +44,8 @@ export interface CaseDoc {
   description: string;
   status: CaseStatus;
   incidentDate: string;
+  /** Username of the officer/user who owns this case (defaults to createdByUsername for legacy cases). */
+  ownerUsername?: string;
   createdByUsername: string;
   createdByName: string;
   createdAt: string;
@@ -106,7 +113,9 @@ export type AuditAction =
   | 'EVIDENCE_ACCESSED'
   | 'ACCESS_DENIED'
   | 'REPORT_GENERATED'
-  | 'REPORT_VERIFIED';
+  | 'REPORT_VERIFIED'
+  | 'USER_REGISTERED'
+  | 'USER_ACTIVATED';
 
 export interface AuditLogDoc {
   _id?: ObjectId;
@@ -189,6 +198,7 @@ async function initializeSchemaAndSeed(db: Db): Promise<void> {
     sessions.createIndex({ tokenHash: 1 }, { unique: true }),
     sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     cases.createIndex({ caseNumber: 1 }, { unique: true }),
+    cases.createIndex({ ownerUsername: 1, createdAt: -1 }),
     cases.createIndex({ createdAt: -1 }),
     evidence.createIndex({ caseId: 1, uploadedAt: -1 }),
     auditLogs.createIndex({ seq: 1 }, { unique: true }),
@@ -209,7 +219,7 @@ async function initializeSchemaAndSeed(db: Db): Promise<void> {
     }> = [
       {
         username: 'admin',
-        displayName: 'Dr. Nadia Rahman',
+        displayName: 'Admin',
         badgeNumber: 'ADM-001',
         role: 'admin',
         password: process.env.DEMO_ADMIN_PASSWORD || 'FC-Admin#2026!',
@@ -236,8 +246,11 @@ async function initializeSchemaAndSeed(db: Db): Promise<void> {
         displayName: u.displayName,
         badgeNumber: u.badgeNumber,
         role: u.role,
+        status: 'active',
         passwordHash: await bcrypt.hash(u.password, 12),
         createdAt: now,
+        activatedAt: now,
+        activatedByUsername: 'system',
       }))
     );
 
@@ -245,6 +258,40 @@ async function initializeSchemaAndSeed(db: Db): Promise<void> {
       // Ignore duplicate key race if two requests hit startup concurrently.
     });
   }
+
+  // Idempotent migrations (NEVER touch audit_logs so the SHA-256 hash chain stays intact):
+  // 1. Ensure existing cases have ownerUsername set to their original creator.
+  // 2. Rename any stored "Dr. Nadia Rahman" display name to "Admin".
+  await Promise.all([
+    cases.updateMany(
+      { $or: [{ ownerUsername: { $exists: false } }, { ownerUsername: { $type: 'null' } }, { ownerUsername: '' }] },
+      [{ $set: { ownerUsername: '$createdByUsername' } }]
+    ),
+    users.updateMany(
+      { $or: [{ username: 'admin', displayName: { $ne: 'Admin' } }, { displayName: 'Dr. Nadia Rahman' }] },
+      { $set: { displayName: 'Admin' } }
+    ),
+    sessions.updateMany(
+      { $or: [{ username: 'admin', displayName: { $ne: 'Admin' } }, { displayName: 'Dr. Nadia Rahman' }] },
+      { $set: { displayName: 'Admin' } }
+    ),
+    cases.updateMany(
+      { createdByName: 'Dr. Nadia Rahman' },
+      { $set: { createdByName: 'Admin' } }
+    ),
+    evidence.updateMany(
+      { uploadedByName: 'Dr. Nadia Rahman' },
+      { $set: { uploadedByName: 'Admin' } }
+    ),
+    accessRequests.updateMany(
+      { reviewedByName: 'Dr. Nadia Rahman' },
+      { $set: { reviewedByName: 'Admin' } }
+    ),
+    accessRequests.updateMany(
+      { requestedByName: 'Dr. Nadia Rahman' },
+      { $set: { requestedByName: 'Admin' } }
+    ),
+  ]);
 }
 
 export async function collections() {

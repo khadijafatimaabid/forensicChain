@@ -1,7 +1,7 @@
 /**
  * ForensicChain - Server-side PDF Case Report Generator (Phase 5)
  * Uses PDFKit in memory so generated PDFs never touch local disk.
- * Does NOT embed decrypted evidence bytes or EXIF contents (preserves dual-control privacy).
+ * Does NOT embed decrypted evidence bytes or EXIF contents (preserves admin-approval privacy).
  */
 
 import PDFDocument from 'pdfkit';
@@ -55,6 +55,7 @@ function safeText(input: unknown): string {
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2013\u2014]/g, '-')
     .replace(/\u2026/g, '...')
+    .replace(/Dr\.?\s+Nadia\s+Rahman/gi, 'Admin')
     .replace(/[^\x09\x0A\x20-\x7E\xA0-\xFF]/g, '?');
 }
 
@@ -339,8 +340,8 @@ export async function generateCaseReportPdf(data: ReportData): Promise<Buffer> {
 
     // ---------------- 4. Access Approvals ----------------
     sectionHeading(
-      `4. Two-Officer Access Approvals (${data.accessRequests.length})`,
-      'Peer-review access requests for this case (approvals expire after 15 minutes).'
+      `4. Admin Access Approvals (${data.accessRequests.length})`,
+      'Admin-reviewed evidence access requests for this case (approvals expire after 15 minutes).'
     );
     if (data.accessRequests.length === 0) {
       doc
@@ -387,7 +388,7 @@ export async function generateCaseReportPdf(data: ReportData): Promise<Buffer> {
           .text(safeText(`Reason: ${req.reason}`), leftX, doc.y, { width: contentWidth });
         const reviewSummary = req.reviewedByUsername
           ? `Reviewed by ${req.reviewedByName || req.reviewedByUsername} (${req.reviewedByUsername}) at ${formatUtc(req.reviewedAt)}${req.expiresAt ? `  |  Expires: ${formatUtc(req.expiresAt)}` : ''}${req.reviewNote ? `  |  Note: ${req.reviewNote}` : ''}`
-          : 'Awaiting peer review by another officer.';
+          : 'Awaiting admin approval.';
         doc
           .font('Helvetica')
           .fontSize(7.8)
